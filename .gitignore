@@ -5,3 +5,7 @@ ios/build/
 ios/*.xcodeproj/
 xcuserdata/
 DerivedData/
+# Swift
+.build/
+.swiftpm/
+Package.resolved
