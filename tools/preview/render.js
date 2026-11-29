@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const [meshDir, outPng, yawDeg = '-25', pitchDeg = '52'] = process.argv.slice(2);
+const [meshDir, outPng, yawDeg = '-25', pitchDeg = '52', mode = 'holo', daylight = '1'] = process.argv.slice(2);
 const ktPath = path.join(__dirname, '../../android/app/src/main/java/com/groundzero/app/render/Shaders.kt');
 const kt = fs.readFileSync(ktPath, 'utf8');
 
@@ -33,10 +33,10 @@ function extract(name) {
   }
 }
 const shaders = {};
-for (const n of ['HOLO_VS', 'HOLO_FS', 'PATH_FS', 'DISC_VS', 'DISC_FS', 'VOID_FS', 'BG_VS']) shaders[n] = extract(n);
+for (const n of ['HOLO_VS', 'HOLO_FS', 'PATH_FS', 'CITY_FS', 'DISC_VS', 'DISC_FS', 'VOID_FS', 'BG_VS']) shaders[n] = extract(n);
 
 const meshes = {};
-for (const n of ['buildings', 'roads', 'areas', 'path', 'pin', 'marker']) {
+for (const n of ['buildings', 'roads', 'areas', 'path', 'pin', 'marker', 'trees']) {
   const b = fs.readFileSync(path.join(meshDir, n + '.bin'));
   meshes[n] = Array.from(new Float32Array(b.buffer, b.byteOffset, b.length / 4));
 }
@@ -47,9 +47,9 @@ const meta = JSON.parse(fs.readFileSync(path.join(meshDir, 'meta.json'), 'utf8')
   const page = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
   page.on('console', m => console.log('[page]', m.text()));
   await page.setContent('<html><body style="margin:0;background:#000"><canvas id="c" width="1080" height="1920" style="width:540px;height:960px"></canvas></body></html>');
-  const result = await page.evaluate(({ shaders, meshes, meta, yawDeg, pitchDeg }) => {
+  const result = await page.evaluate(({ shaders, meshes, meta, yawDeg, pitchDeg, mode, daylight }) => {
     const c = document.getElementById('c');
-    const gl = c.getContext('webgl2', { antialias: true });
+    const gl = c.getContext('webgl2', { antialias: true, depth: true });
     if (!gl) return { error: 'no webgl2' };
     const errors = [];
     function prog(vs, fs, label) {
@@ -63,6 +63,7 @@ const meta = JSON.parse(fs.readFileSync(path.join(meshDir, 'meta.json'), 'utf8')
     const pathP = prog(shaders.HOLO_VS, shaders.PATH_FS, 'path');
     const disc = prog(shaders.DISC_VS, shaders.DISC_FS, 'disc');
     const voidP = prog(shaders.BG_VS, shaders.VOID_FS, 'void');
+    const city = prog(shaders.HOLO_VS, shaders.CITY_FS, 'city');
     if (errors.length) return { errors };
 
     // --- minimal column-major mat4 helpers (match android.opengl.Matrix)
@@ -116,6 +117,26 @@ const meta = JSON.parse(fs.readFileSync(path.join(meshDir, 'meta.json'), 'utf8')
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     gl.useProgram(voidP); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
+    const draw = m => { gl.bindVertexArray(m.v); gl.drawArrays(gl.TRIANGLES, 0, m.n); };
+    if (mode === 'city') {
+      const day = +daylight;
+      const sun = [0.45, 0.6 * day + 0.05, 0.35]; const sl = Math.hypot(...sun); const sunN = sun.map(v => v / sl);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(disc); common(disc, R, day);
+      gl.uniformMatrix4fv(U(disc, 'u_model'), false, base); gl.uniform1f(U(disc, 'u_discRadius'), R);
+      gl.uniform1f(U(disc, 'u_scale'), sc); gl.uniform2f(U(disc, 'u_center'), 0, 0); gl.uniform1f(U(disc, 'u_grid'), 20);
+      gl.uniform1i(U(disc, 'u_mode'), 2); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disable(gl.BLEND);
+      gl.useProgram(city); common(city, R, 1);
+      gl.uniformMatrix4fv(U(city, 'u_model'), false, mapM); gl.uniformMatrix3fv(U(city, 'u_normalMat'), false, nrm);
+      gl.uniform1f(U(city, 'u_selected'), meta.selected); gl.uniform3fv(U(city, 'u_sunDir'), sunN); gl.uniform1f(U(city, 'u_daylight'), day);
+      gl.uniform1i(U(city, 'u_layer'), 2); draw(M.areas);
+      gl.uniform1i(U(city, 'u_layer'), 1); draw(M.roads);
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniform1i(U(city, 'u_layer'), 0); draw(M.buildings);
+      gl.uniform1i(U(city, 'u_layer'), 4); draw(M.trees);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+    } else {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST);
     gl.useProgram(disc); common(disc, R, 0.85);
     gl.uniformMatrix4fv(U(disc, 'u_model'), false, base); gl.uniform1f(U(disc, 'u_discRadius'), R);
@@ -125,23 +146,24 @@ const meta = JSON.parse(fs.readFileSync(path.join(meshDir, 'meta.json'), 'utf8')
     gl.useProgram(holo); common(holo, R, 1);
     gl.uniformMatrix4fv(U(holo, 'u_model'), false, mapM); gl.uniformMatrix3fv(U(holo, 'u_normalMat'), false, nrm);
     gl.uniform1f(U(holo, 'u_clip'), 1); gl.uniform1f(U(holo, 'u_selected'), meta.selected);
-    const draw = m => { gl.bindVertexArray(m.v); gl.drawArrays(gl.TRIANGLES, 0, m.n); };
     gl.uniform1i(U(holo, 'u_layer'), 2); gl.uniform1f(U(holo, 'u_fill'), 0.10); draw(M.areas);
     gl.uniform1i(U(holo, 'u_layer'), 1); gl.uniform1f(U(holo, 'u_fill'), 0.10); draw(M.roads);
     gl.uniform1i(U(holo, 'u_layer'), 0); gl.uniform1f(U(holo, 'u_fill'), 0.08); draw(M.buildings);
 
+    }
     gl.useProgram(pathP); common(pathP, R, 1);
     gl.uniformMatrix4fv(U(pathP, 'u_model'), false, mapM); gl.uniformMatrix3fv(U(pathP, 'u_normalMat'), false, nrm);
     gl.uniform1f(U(pathP, 'u_scale'), sc); gl.uniform1f(U(pathP, 'u_total'), meta.routeLength); draw(M.path);
 
-    gl.useProgram(holo); gl.uniform1i(U(holo, 'u_layer'), 3); gl.uniform1f(U(holo, 'u_clip'), 0); gl.uniform1f(U(holo, 'u_selected'), -1);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(holo); common(holo, R, 1); gl.uniformMatrix3fv(U(holo, 'u_normalMat'), false, nrm); gl.uniform1i(U(holo, 'u_layer'), 3); gl.uniform1f(U(holo, 'u_clip'), 0); gl.uniform1f(U(holo, 'u_selected'), -1);
     const wx = meta.waypoint[0] * sc, wy = meta.waypoint[1] * sc;
     gl.uniformMatrix4fv(U(holo, 'u_model'), false, mul(mul(base, T(wx, 0, -wy)), S(0.34, 0.34, 0.34))); draw(M.pin);
     gl.uniform3fv(U(holo, 'u_accent'), [1, 0.95, 0.9]);
     gl.uniformMatrix4fv(U(holo, 'u_model'), false, mul(mul(base, T(0, 0.004, 0)), S(0.09, 0.09, 0.09))); draw(M.marker);
     const e = gl.getError();
     return { errors: [], glError: e, verts: Object.fromEntries(Object.entries(M).map(([k, v]) => [k, v.n])) };
-  }, { shaders, meshes, meta, yawDeg: +yawDeg, pitchDeg: +pitchDeg });
+  }, { shaders, meshes, meta, yawDeg: +yawDeg, pitchDeg: +pitchDeg, mode, daylight });
   console.log(JSON.stringify(result));
   await page.locator('#c').screenshot({ path: outPng });
   await browser.close();

@@ -60,6 +60,70 @@
             android:textSize="10sp" />
     </LinearLayout>
 
+    <!-- Turn-by-turn banner -->
+    <LinearLayout
+        android:id="@+id/navBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="150dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/hud_panel"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/navArrow"
+            style="@style/GzText"
+            android:layout_width="52dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="↑"
+            android:textSize="34sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/navDistance"
+                style="@style/GzText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/navInstruction"
+                style="@style/GzText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/navRemaining"
+                style="@style/GzText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:alpha="0.75"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/navStop"
+            style="@style/GzText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="10dp"
+            android:text="✕"
+            android:textSize="18sp" />
+    </LinearLayout>
+
     <!-- Center hint -->
     <TextView
         android:id="@+id/hint"
@@ -86,6 +150,34 @@
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingBottom="28dp">
+
+        <LinearLayout
+            android:id="@+id/echoCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/hud_panel"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/echoLabel"
+                style="@style/GzText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ECHO ›"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/echoText"
+                style="@style/GzText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.03"
+                android:textSize="13sp" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/targetCard"
@@ -126,15 +218,32 @@
             <TextView android:id="@+id/btnClear" style="@style/GzButton"
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:text="CLEAR" />
-            <TextView android:id="@+id/btnSize" style="@style/GzButton"
+            <TextView android:id="@+id/btnView" style="@style/GzButton"
                 android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:text="SIZE" />
+                android:layout_weight="1" android:text="CITY" />
             <TextView android:id="@+id/btnTheme" style="@style/GzButton"
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:text="THEME" />
             <TextView android:id="@+id/btnMode" style="@style/GzButton"
                 android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:text="MODE" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/btnEcho" style="@style/GzButton"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1.4" android:text="◉ ASK ECHO" />
+            <TextView android:id="@+id/btnScan" style="@style/GzButton"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="◎ SCAN" />
+            <TextView android:id="@+id/btnSearch" style="@style/GzButton"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="⌕ GO TO" />
         </LinearLayout>
 
         <LinearLayout
@@ -150,6 +259,15 @@
                 android:layout_height="wrap_content"
                 android:padding="4dp"
                 android:text="⟲ RE-DEPLOY"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/btnSettings"
+                style="@style/GzText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:padding="4dp"
+                android:text="⚙ SETTINGS"
                 android:textSize="10sp" />
 
             <View

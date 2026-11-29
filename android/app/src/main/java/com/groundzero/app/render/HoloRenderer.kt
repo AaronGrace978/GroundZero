@@ -65,6 +65,18 @@ class HoloRenderer(
     @Volatile var session: Session? = null
     @Volatile var arMode = true
     @Volatile var theme = HoloTheme.SHD
+    /** CITY = opaque sun-lit diorama; false = classic hologram. */
+    @Volatile var cityMode = false
+    /** Sun direction in the map frame (X east, Y up, Z south) and daylight 0..1, set from [Sun]. */
+    @Volatile var sunDirMap = floatArrayOf(0.3f, 0.8f, 0.5f)
+    @Volatile var daylight = 1f
+    private var currentYaw = 0.0
+    private var cityProgram = 0
+    private val trees = GpuMesh()
+    @Volatile private var snapshotCallback: ((android.graphics.Bitmap) -> Unit)? = null
+
+    /** Grabs the next rendered frame (camera + hologram) as a bitmap, delivered on the main thread. */
+    fun requestSnapshot(cb: (android.graphics.Bitmap) -> Unit) { snapshotCallback = cb }
     @Volatile var displayRotation = 0
 
     private val main = Handler(Looper.getMainLooper())
@@ -134,6 +146,7 @@ class HoloRenderer(
             holoProgram = Gl.program(Shaders.HOLO_VS, Shaders.HOLO_FS)
             pathProgram = Gl.program(Shaders.HOLO_VS, Shaders.PATH_FS)
             discProgram = Gl.program(Shaders.DISC_VS, Shaders.DISC_FS)
+            cityProgram = Gl.program(Shaders.HOLO_VS, Shaders.CITY_FS)
         } catch (t: Throwable) {
             Log.e("GroundZero", "GL init failed", t)
             main.post { listener.onRenderError(t.message ?: "GL init failed") }
@@ -181,7 +194,22 @@ class HoloRenderer(
         } else {
             taps.clear()
         }
+        snapshotCallback?.let { cb ->
+            snapshotCallback = null
+            val bmp = readFrame()
+            main.post { cb(bmp) }
+        }
         pushHud()
+    }
+
+    private fun readFrame(): android.graphics.Bitmap {
+        val buf = java.nio.ByteBuffer.allocateDirect(width * height * 4).order(java.nio.ByteOrder.nativeOrder())
+        GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        buf.rewind()
+        bmp.copyPixelsFromBuffer(buf)
+        val flip = android.graphics.Matrix().apply { preScale(1f, -1f) }
+        return android.graphics.Bitmap.createBitmap(bmp, 0, 0, width, height, flip, false)
     }
 
     /** Returns player heading (map frame) when the map can be drawn, else null. */
@@ -327,6 +355,7 @@ class HoloRenderer(
     }
 
     private fun setYawNormal(yaw: Double) {
+        currentYaw = yaw
         // Rotation about Y (column-major mat3) — matches Matrix.rotateM.
         val c = cos(yaw).toFloat(); val s = sin(yaw).toFloat()
         normalMat[0] = c; normalMat[1] = 0f; normalMat[2] = -s
@@ -342,6 +371,7 @@ class HoloRenderer(
             roads.sync(scene.roadMesh, scene.geometryVersion)
             areas.sync(scene.areaMesh, scene.geometryVersion)
             path.sync(scene.pathMesh, scene.pathVersion)
+            trees.sync(scene.treeMesh, scene.geometryVersion)
             sc = scene.scale; ex = scene.heightExaggeration
             cen = scene.center; player = scene.player; heading = scene.playerHeading
             wp = scene.waypoint
@@ -365,33 +395,65 @@ class HoloRenderer(
         val radius = scene.floorRadius.toFloat()
 
         // 1. Ground disc.
+        val city = cityMode && cityProgram != 0
         GLES30.glUseProgram(discProgram)
-        common(discProgram, time, radius, 0.85f)
+        common(discProgram, time, radius, if (city) daylight else 0.85f)
         uMat4(discProgram, "u_model", baseModel)
         GLES30.glUniform1f(loc(discProgram, "u_discRadius"), radius)
         GLES30.glUniform1f(loc(discProgram, "u_scale"), sc.toFloat())
         GLES30.glUniform2f(loc(discProgram, "u_center"), cen.x.toFloat(), cen.y.toFloat())
         GLES30.glUniform1f(loc(discProgram, "u_grid"), gridSpacing(sc))
-        GLES30.glUniform1i(loc(discProgram, "u_mode"), 0)
+        GLES30.glUniform1i(loc(discProgram, "u_mode"), if (city) 2 else 0)
+        if (city) GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         drawDisc()
 
-        // 2. Map layers.
-        GLES30.glUseProgram(holoProgram)
-        common(holoProgram, time, radius, 1f)
-        uMat4(holoProgram, "u_model", mapModel)
-        GLES30.glUniformMatrix3fv(loc(holoProgram, "u_normalMat"), 1, false, normalMat, 0)
-        GLES30.glUniform1f(loc(holoProgram, "u_clip"), 1f)
-        GLES30.glUniform1f(loc(holoProgram, "u_selected"), selectedId)
+        if (city) {
+            // 2a. CITY diorama: flat layers in painter's order, then depth-tested solids.
+            GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glUseProgram(cityProgram)
+            common(cityProgram, time, radius, 1f)
+            uMat4(cityProgram, "u_model", mapModel)
+            GLES30.glUniformMatrix3fv(loc(cityProgram, "u_normalMat"), 1, false, normalMat, 0)
+            GLES30.glUniform1f(loc(cityProgram, "u_selected"), selectedId)
+            val sd = sunDirMap
+            val c = cos(currentYaw).toFloat(); val sn = sin(currentYaw).toFloat()
+            GLES30.glUniform3f(loc(cityProgram, "u_sunDir"), c * sd[0] + sn * sd[2], sd[1], -sn * sd[0] + c * sd[2])
+            GLES30.glUniform1f(loc(cityProgram, "u_daylight"), daylight)
+            GLES30.glUniform1i(loc(cityProgram, "u_layer"), 2)
+            areas.draw()
+            GLES30.glUniform1i(loc(cityProgram, "u_layer"), 1)
+            roads.draw()
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+            GLES30.glDepthMask(true)
+            GLES30.glUniform1i(loc(cityProgram, "u_layer"), 0)
+            buildings.draw()
+            GLES30.glUniform1i(loc(cityProgram, "u_layer"), 4)
+            trees.draw()
+            // Route/pins blend on top but stay hidden behind buildings.
+            GLES30.glDepthMask(false)
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        } else {
+            // 2b. Hologram layers.
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+            GLES30.glUseProgram(holoProgram)
+            common(holoProgram, time, radius, 1f)
+            uMat4(holoProgram, "u_model", mapModel)
+            GLES30.glUniformMatrix3fv(loc(holoProgram, "u_normalMat"), 1, false, normalMat, 0)
+            GLES30.glUniform1f(loc(holoProgram, "u_clip"), 1f)
+            GLES30.glUniform1f(loc(holoProgram, "u_selected"), selectedId)
 
-        GLES30.glUniform1i(loc(holoProgram, "u_layer"), 2)
-        GLES30.glUniform1f(loc(holoProgram, "u_fill"), 0.10f)
-        areas.draw()
-        GLES30.glUniform1i(loc(holoProgram, "u_layer"), 1)
-        GLES30.glUniform1f(loc(holoProgram, "u_fill"), 0.10f)
-        roads.draw()
-        GLES30.glUniform1i(loc(holoProgram, "u_layer"), 0)
-        GLES30.glUniform1f(loc(holoProgram, "u_fill"), 0.08f)
-        buildings.draw()
+            GLES30.glUniform1i(loc(holoProgram, "u_layer"), 2)
+            GLES30.glUniform1f(loc(holoProgram, "u_fill"), 0.10f)
+            areas.draw()
+            GLES30.glUniform1i(loc(holoProgram, "u_layer"), 1)
+            GLES30.glUniform1f(loc(holoProgram, "u_fill"), 0.10f)
+            roads.draw()
+            GLES30.glUniform1i(loc(holoProgram, "u_layer"), 0)
+            GLES30.glUniform1f(loc(holoProgram, "u_fill"), 0.08f)
+            buildings.draw()
+        }
 
         // 3. Route.
         if (path.vertexCount > 0) {
@@ -404,8 +466,11 @@ class HoloRenderer(
             path.draw()
         }
 
-        // 4. Pin + player marker (constant floor size, not clipped).
+        // 4. Pin + player marker (constant floor size, not clipped, always visible).
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glUseProgram(holoProgram)
+        common(holoProgram, time, radius, 1f)
+        GLES30.glUniformMatrix3fv(loc(holoProgram, "u_normalMat"), 1, false, normalMat, 0)
         GLES30.glUniform1i(loc(holoProgram, "u_layer"), 3)
         GLES30.glUniform1f(loc(holoProgram, "u_clip"), 0f)
         GLES30.glUniform1f(loc(holoProgram, "u_selected"), -1f)
@@ -433,6 +498,7 @@ class HoloRenderer(
         }
 
         GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(true)
         Gl.checkError("drawMap")
     }

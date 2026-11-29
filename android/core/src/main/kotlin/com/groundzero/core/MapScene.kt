@@ -17,6 +17,7 @@ class MapScene(
     @Volatile var roadMesh: HoloMesh = HoloMesh.EMPTY; private set
     @Volatile var areaMesh: HoloMesh = HoloMesh.EMPTY; private set
     @Volatile var pathMesh: HoloMesh = HoloMesh.EMPTY; private set
+    @Volatile var treeMesh: HoloMesh = HoloMesh.EMPTY; private set
     /** Bumped whenever a mesh changes so renderers know to re-upload. */
     @Volatile var geometryVersion = 0; private set
     @Volatile var pathVersion = 0; private set
@@ -49,11 +50,15 @@ class MapScene(
     var waypointLabel: String? = null; private set
     var route: Route? = null; private set
 
+    /** Turn-by-turn route from the directions service, in lat/lon (survives data reloads). */
+    var navRoute: NavRoute? = null; private set
+
     fun setData(d: MapData) {
         val b = MeshBuilder.buildings(d.buildings)
         val r = MeshBuilder.roads(d.roads)
         val a = MeshBuilder.areas(d.areas)
         val g = RoadGraph(d.roads)
+        val t = MeshBuilder.trees(d.areas)
         synchronized(this) {
             // Re-express the player, waypoint and centre in the new data's origin.
             val oldProj = data?.projection
@@ -64,7 +69,7 @@ class MapScene(
                 waypoint = waypoint?.let { d.projection.toLocal(oldProj.toLatLon(it)) }
             }
             data = d
-            buildingMesh = b; roadMesh = r; areaMesh = a; graph = g
+            buildingMesh = b; roadMesh = r; areaMesh = a; treeMesh = t; graph = g
             selectedBuilding = selectedBuilding?.let { sel -> d.buildings.firstOrNull { it.id == sel.id } }
             geometryVersion++
         }
@@ -90,7 +95,7 @@ class MapScene(
         player = player + (target - player) * k
         if (follow) center = center + (player - center) * k
         // Re-route when the player has walked a meaningful distance.
-        if (waypoint != null && route != null && player.distanceTo(prev) > 0 &&
+        if (navRoute == null && waypoint != null && route != null && player.distanceTo(prev) > 0 &&
             player.distanceTo(route!!.points.first()) > 8.0
         ) recomputeRoute()
     }
@@ -133,12 +138,31 @@ class MapScene(
     }
 
     fun setWaypoint(p: Vec2, label: String) {
+        navRoute = null
         waypoint = p
         waypointLabel = label
         recomputeRoute()
     }
 
+    /** Shows a directions-service route (or an offline one) and puts the pin at its end. */
+    fun setNavRoute(r: NavRoute) {
+        val d = data ?: return
+        navRoute = r
+        waypoint = d.projection.toLocal(r.points.last())
+        waypointLabel = r.destinationName
+        selectedBuilding = null
+        recomputeRoute()
+    }
+
+    /** Offline turn-by-turn for the current local route (used when the directions service is unreachable). */
+    fun localNavRoute(): NavRoute? {
+        val d = data ?: return null
+        val r = route ?: return null
+        return TurnGenerator.fromLocal(r, d.projection, d.roads, waypointLabel ?: "your destination")
+    }
+
     fun clearWaypoint() {
+        navRoute = null
         waypoint = null; waypointLabel = null; route = null; selectedBuilding = null
         pathMesh = HoloMesh.EMPTY
         pathVersion++
@@ -147,6 +171,13 @@ class MapScene(
     /** Path width stays ~2 cm on the floor regardless of zoom. */
     fun recomputeRoute() {
         val wp = waypoint ?: return
+        val nr = navRoute
+        val d = data
+        if (nr != null && d != null) {
+            route = Route(nr.points.map(d.projection::toLocal), onStreets = true)
+            rebuildPathMesh()
+            return
+        }
         val g = graph
         val r = g?.route(player, wp) ?: Route.straight(player, wp)
         route = r

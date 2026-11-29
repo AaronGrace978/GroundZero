@@ -23,6 +23,7 @@ class MeshDumpTest {
         val meshes = mapOf(
             "buildings" to scene.buildingMesh, "roads" to scene.roadMesh, "areas" to scene.areaMesh,
             "path" to scene.pathMesh, "pin" to MeshBuilder.pin(), "marker" to MeshBuilder.userMarker(),
+            "trees" to scene.treeMesh,
         )
         for ((name, m) in meshes) {
             val bb = ByteBuffer.allocate(m.data.size * 4).order(ByteOrder.LITTLE_ENDIAN)

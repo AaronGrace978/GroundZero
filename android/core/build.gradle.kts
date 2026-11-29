@@ -14,6 +14,7 @@ kotlin {
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    api("com.anthropic:anthropic-java:3.14.0")
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }

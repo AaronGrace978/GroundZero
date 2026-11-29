@@ -282,6 +282,67 @@ object MeshBuilder {
         return doubleArrayOf(v[0] / l, v[1] / l, v[2] / l)
     }
 
+    /**
+     * Low-poly trees scattered deterministically inside parks (CITY render mode).
+     * attr0 = -1 (tree marker), attr1 = 0 trunk / 1 foliage.
+     */
+    fun trees(areas: List<Area>, spacing: Double = 11.0, maxTrees: Int = 2500): HoloMesh {
+        val w = MeshWriter(2048)
+        var count = 0
+        for (a in areas) {
+            if (a.kind != AreaKind.PARK) continue
+            val minX = a.outline.minOf { it.x }; val maxX = a.outline.maxOf { it.x }
+            val minY = a.outline.minOf { it.y }; val maxY = a.outline.maxOf { it.y }
+            var gy = minY + spacing / 2
+            var row = 0
+            while (gy < maxY && count < maxTrees) {
+                var gx = minX + spacing / 2 + (if (row % 2 == 0) 0.0 else spacing / 2)
+                while (gx < maxX && count < maxTrees) {
+                    val h = hash(gx, gy)
+                    val p = Vec2(gx + (h - 0.5) * spacing * 0.6, gy + (hash(gy, gx) - 0.5) * spacing * 0.6)
+                    if (Polygons.containsPoint(a.outline, p) && h > 0.15) {
+                        tree(w, p, 6.0 + h * 6.0, 2.2 + h * 1.6)
+                        count++
+                    }
+                    gx += spacing
+                }
+                gy += spacing * 0.866
+                row++
+            }
+        }
+        return w.build()
+    }
+
+    private fun hash(x: Double, y: Double): Double {
+        val v = sin(x * 12.9898 + y * 78.233) * 43758.5453
+        return v - kotlin.math.floor(v)
+    }
+
+    private fun tree(w: MeshWriter, at: Vec2, height: Double, radius: Double) {
+        val sides = 6
+        val trunkH = height * 0.3
+        val tr = radius * 0.18
+        for (k in 0 until sides) {
+            val a0 = k * 2 * PI / sides; val a1 = (k + 1) * 2 * PI / sides
+            val am = (a0 + a1) / 2
+            // trunk
+            val t0 = doubleArrayOf(at.x + tr * cos(a0), 0.0, -(at.y + tr * sin(a0)))
+            val t1 = doubleArrayOf(at.x + tr * cos(a1), 0.0, -(at.y + tr * sin(a1)))
+            val t2 = doubleArrayOf(t1[0], trunkH, t1[2]); val t3 = doubleArrayOf(t0[0], trunkH, t0[2])
+            val nt = doubleArrayOf(cos(am), 0.0, -sin(am))
+            w.tri(t0, t1, t2, nt, false, false, false, -1f, 0f)
+            w.tri(t0, t2, t3, nt, false, false, false, -1f, 0f)
+            // foliage cone
+            val b0 = doubleArrayOf(at.x + radius * cos(a0), trunkH, -(at.y + radius * sin(a0)))
+            val b1 = doubleArrayOf(at.x + radius * cos(a1), trunkH, -(at.y + radius * sin(a1)))
+            val top = doubleArrayOf(at.x, height, -at.y)
+            val slope = radius / (height - trunkH)
+            val nf = normalize(doubleArrayOf(cos(am), slope, -sin(am)))
+            w.tri(b0, b1, top, nf, false, false, false, -1f, 1f)
+            w.tri(b1, b0, doubleArrayOf(at.x, trunkH, -at.y), doubleArrayOf(0.0, -1.0, 0.0), false, false, false, -1f, 1f)
+        }
+    }
+
     @Suppress("unused")
     private fun angleBetween(a: Vec2, b: Vec2) = acos(a.normalized().dot(b.normalized()).coerceIn(-1.0, 1.0)).let { abs(it) }
 }

@@ -22,9 +22,11 @@ out vec3 v_world;
 out vec3 v_nrm;
 out vec3 v_bary;
 out vec2 v_attr;
+out vec3 v_local;
 void main() {
     vec4 w = u_model * vec4(a_pos, 1.0);
     v_world = w.xyz;
+    v_local = a_pos;
     v_nrm = normalize(u_normalMat * a_nrm);
     v_bary = a_bary;
     v_attr = a_attr;
@@ -141,6 +143,111 @@ void main() {
 }
 """
 
+
+    /**
+     * CITY mode: an opaque, sun-lit miniature of the real city. Facades get a procedural window grid
+     * (lit warm at night), roofs are concrete, parks grass, water animated; the disc edge is dithered
+     * out so the diorama still dissolves into the floor. u_layer: 0 buildings, 1 roads, 2 areas, 4 trees.
+     */
+    const val CITY_FS = """#version 300 es
+precision highp float;
+in vec3 v_world;
+in vec3 v_nrm;
+in vec3 v_bary;
+in vec2 v_attr;
+in vec3 v_local;
+uniform int u_layer;
+uniform float u_selected;
+uniform vec3 u_sunDir;    // world space, unit
+uniform float u_daylight; // 0 night .. 1 day
+out vec4 o_color;
+""" + COMMON + """
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float bayer4(vec2 p) {
+    ivec2 i = ivec2(mod(p, 4.0));
+    int idx = i.x + i.y * 4;
+    float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    return (m[idx] + 0.5) / 16.0;
+}
+void main() {
+    float r = radial(v_world);
+    if (r > 1.0) discard;
+    float fade = radialFade(r);
+    if (fade < bayer4(gl_FragCoord.xy)) discard;
+
+    vec3 N = normalize(v_nrm);
+    float day = u_daylight;
+    vec3 sunCol = mix(vec3(1.0, 0.55, 0.32), vec3(1.0, 0.96, 0.90), smoothstep(0.0, 0.7, day));
+    vec3 amb = mix(vec3(0.05, 0.07, 0.14), vec3(0.42, 0.48, 0.58), day);
+    float ndl = max(dot(N, u_sunDir), 0.0) * smoothstep(-0.05, 0.08, u_sunDir.y);
+    float hemi = 0.55 + 0.45 * N.y;
+    vec3 base = vec3(0.6);
+    vec3 emis = vec3(0.0);
+    float spec = 0.0;
+
+    if (u_layer == 0) {
+        float fid = v_attr.x;
+        float h = v_attr.y;
+        vec3 tint = mix(vec3(0.70, 0.66, 0.60), vec3(0.55, 0.60, 0.66), hash12(vec2(fid, 7.0)));
+        base = tint;
+        if (abs(N.y) < 0.5) {
+            vec2 t2 = normalize(vec2(-N.z, N.x));
+            float u = dot(v_local.xz, t2);
+            float v = v_local.y;
+            vec2 cell = vec2(u / 3.0, v / 3.3);
+            vec2 f = fract(cell);
+            vec2 id = floor(cell);
+            float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.22, f.y) * step(f.y, 0.78) * step(3.0, v);
+            vec3 glass = mix(vec3(0.10, 0.13, 0.18), vec3(0.35, 0.45, 0.58), day * (0.6 + 0.4 * N.y + 0.4));
+            base = mix(base, glass, win * 0.9);
+            float lit = step(0.52, hash12(id + vec2(fid * 1.7, fid)));
+            emis += vec3(1.0, 0.78, 0.46) * win * lit * (1.0 - day) * 1.3;
+            spec = win * day * 0.25;
+            // Ground-level contact shadow.
+            base *= mix(0.55, 1.0, smoothstep(0.0, 4.0, v));
+        } else {
+            base = vec3(0.40, 0.41, 0.43) + 0.05 * hash12(floor(v_local.xz * 0.5));
+        }
+        if (abs(fid - u_selected) < 0.5) {
+            base = mix(base, u_accent, 0.45);
+            emis += u_accent * 0.35;
+        }
+    } else if (u_layer == 1) {
+        float edge = 1.0 - smoothstep(0.0, 1.0, min(v_bary.x, min(v_bary.y, v_bary.z)) / max(fwidth(min(v_bary.x, min(v_bary.y, v_bary.z))), 1e-5));
+        base = mix(vec3(0.12, 0.13, 0.15), vec3(0.20, 0.21, 0.23), v_attr.y);
+        base += vec3(0.75, 0.72, 0.6) * edge * 0.5;
+        emis += vec3(1.0, 0.72, 0.38) * 0.10 * (1.0 - day) * v_attr.y;
+        N = vec3(0.0, 1.0, 0.0);
+    } else if (u_layer == 2) {
+        if (v_attr.y < 0.5) {
+            float wave = sin(v_world.x * 140.0 + u_time * 1.3) * sin(v_world.z * 120.0 - u_time * 1.1);
+            base = vec3(0.07, 0.22, 0.38) + 0.04 * wave;
+            spec = 0.5 * day;
+        } else {
+            float n = hash12(floor(v_world.xz * 400.0));
+            base = vec3(0.20, 0.40, 0.17) * (0.85 + 0.3 * n);
+        }
+    } else {
+        // Trees: trunk / foliage
+        float n = hash12(floor(v_world.xz * 900.0));
+        base = v_attr.y < 0.5 ? vec3(0.32, 0.22, 0.14) : vec3(0.14, 0.36, 0.14) * (0.8 + 0.4 * n);
+    }
+
+    vec3 V = normalize(u_camPos - v_world);
+    vec3 H = normalize(V + u_sunDir);
+    float s = pow(max(dot(N, H), 0.0), 40.0) * spec * ndl;
+    vec3 col = base * (amb * hemi + sunCol * ndl * 0.95) + emis + sunCol * s;
+    // Holographic rim where the diorama dissolves.
+    col += u_color * smoothstep(0.88, 1.0, r) * 0.8;
+    col += u_color * pulse(r) * 0.25;
+    o_color = vec4(col, 1.0);
+}
+"""
+
     /** Route ribbon: a_attr = (distance along route in map metres, side -1..1). */
     const val PATH_FS = """#version 300 es
 precision highp float;
@@ -222,6 +329,18 @@ void main() {
         return;
     }
 
+    if (u_mode == 2) {
+        // City mode ground: dusty concrete, faint grid, holographic bezel.
+        vec2 mp = v_local / u_scale + u_center;
+        vec2 gg = mp / u_grid;
+        vec2 gf2 = abs(fract(gg - 0.5) - 0.5) / max(fwidth(gg), vec2(1e-5));
+        float grid2 = 1.0 - min(min(gf2.x, gf2.y), 1.0);
+        float bez = lineAA(r - 0.985, 2.5) + lineAA(r - 0.955, 1.0) * 0.5;
+        vec3 ground = vec3(0.23, 0.24, 0.22) * (0.35 + 0.65 * u_intensity) + vec3(0.03) * grid2;
+        float edge = 1.0 - smoothstep(0.9, 1.0, r);
+        o_color = vec4(ground + col * bez, max(edge * 0.94, clamp(bez, 0.0, 1.0)));
+        return;
+    }
     vec2 mapPos = v_local / u_scale + u_center;
     vec2 g = mapPos / u_grid;
     vec2 gf = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(1e-5));
