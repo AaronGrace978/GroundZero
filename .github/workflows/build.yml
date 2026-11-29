@@ -32,6 +32,7 @@ jobs:
         env:
           HEAD_MSG: ${{ github.event.head_commit.message }}
           DISPATCH_RELEASE: ${{ github.event.inputs.release }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           base=$(tr -d '[:space:]' < VERSION)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then name="${GITHUB_REF#refs/tags/v}"; else name="$base"; fi
@@ -40,7 +41,8 @@ jobs:
           release=false
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then release=true; fi
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$DISPATCH_RELEASE" == "true" ]]; then release=true; fi
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$HEAD_MSG" == *"[release]"* ]]; then release=true; fi
+          # "[release]" commits publish only from the default branch (avoids duplicate releases from feature branches).
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$HEAD_MSG" == *"[release]"* && "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then release=true; fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "Version $name (code $((GITHUB_RUN_NUMBER + 100))), release=$release"
 
@@ -154,22 +156,26 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/checkout@v4
+        with:
+          path: src
       - name: Release notes
+        env:
+          VERSION: ${{ needs.version.outputs.name }}
         run: |
-          cat > notes.md <<'NOTES'
-          ## GroundZero ${{ needs.version.outputs.name }}
-
-          Holographic AR ground map of your real surroundings (OpenStreetMap data), projected onto the floor.
-
-          ### Downloads
-          - **Android** (`*-android.apk`): sideload on an ARCore-supported phone (Android 7.0+). Devices without ARCore get the 3D preview mode.
-          - **iOS** (`*-ios-unsigned.ipa`): unsigned build. Install with a re-signing sideloader (AltStore / Sideloadly) or your own Apple developer certificate; App Store / TestFlight distribution needs Apple signing secrets (see README).
-
-          ### Controls
-          Point at the floor → tap to deploy · tap buildings/streets to drop a waypoint and route · pinch to zoom · two-finger twist to trim heading.
-
-          Map data © OpenStreetMap contributors (ODbL).
-          NOTES
+          {
+            echo "## GroundZero $VERSION"
+            echo
+            # This version's CHANGELOG section (between its heading and the next "## ").
+            awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{if(f)exit} f' src/CHANGELOG.md
+            echo
+            echo "### Downloads"
+            echo '- **Android** (`*-android.apk`): sideload on an ARCore-supported phone (Android 7.0+). Devices without ARCore get the 3D preview mode.'
+            echo '- **iOS** (`*-ios-unsigned.ipa`): unsigned. Install with a re-signing sideloader (AltStore / Sideloadly) or your own Apple developer certificate.'
+            echo
+            echo "Map data © OpenStreetMap contributors (ODbL)."
+          } > notes.md
+          cat notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.name }}

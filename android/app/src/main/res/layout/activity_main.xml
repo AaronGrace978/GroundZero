@@ -58,6 +58,19 @@
             android:gravity="end"
             android:text="--.-----\n--.-----"
             android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/btnSettings"
+            style="@style/GzButton"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="0dp"
+            android:contentDescription="Settings"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:text="⚙"
+            android:textSize="24sp" />
     </LinearLayout>
 
     <!-- Turn-by-turn banner -->
@@ -143,13 +156,14 @@
 
     <!-- Bottom block -->
     <LinearLayout
+        android:id="@+id/bottomPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:orientation="vertical"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="28dp">
+        android:paddingBottom="16dp">
 
         <LinearLayout
             android:id="@+id/echoCard"
@@ -250,25 +264,22 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/btnAnchor"
-                style="@style/GzText"
+                style="@style/GzButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="4dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="0dp"
+                android:minWidth="120dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="0dp"
+                android:paddingBottom="0dp"
                 android:text="⟲ RE-DEPLOY"
-                android:textSize="10sp" />
-
-            <TextView
-                android:id="@+id/btnSettings"
-                style="@style/GzText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="4dp"
-                android:text="⚙ SETTINGS"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <View
                 android:layout_width="0dp"

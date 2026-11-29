@@ -476,8 +476,19 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
 
         let titleStack = UIStackView(arrangedSubviews: [titleLabel, statusLabel])
         titleStack.axis = .vertical
-        let top = UIStackView(arrangedSubviews: [titleStack, coordsLabel])
+        let gearButton = UIButton(type: .system)
+        gearButton.setTitle("⚙", for: .normal)
+        gearButton.titleLabel?.font = .systemFont(ofSize: 24, weight: .bold)
+        gearButton.backgroundColor = UIColor(hex: 0x070B10, alpha: 0.5)
+        gearButton.layer.borderWidth = 1
+        gearButton.accessibilityLabel = "Settings"
+        gearButton.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
+        gearButton.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        gearButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
+        buttons.append(gearButton)
+        let top = UIStackView(arrangedSubviews: [titleStack, coordsLabel, gearButton])
         top.alignment = .top
+        top.spacing = 12
 
         let actions: [(String, Selector)] = [("CENTER", #selector(recenter)), ("CLEAR", #selector(clearWaypoint)),
                                              ("CITY", #selector(toggleCity)), ("THEME", #selector(cycleTheme))]
@@ -525,12 +536,13 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         redeploy.titleLabel?.font = .monospacedSystemFont(ofSize: 10, weight: .bold)
         redeploy.addTarget(self, action: #selector(redeployMap), for: .touchUpInside)
         buttons.append(redeploy)
-        let settingsButton = UIButton(type: .system)
-        settingsButton.setTitle("⚙ SETTINGS", for: .normal)
-        settingsButton.titleLabel?.font = .monospacedSystemFont(ofSize: 10, weight: .bold)
-        settingsButton.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
-        buttons.append(settingsButton)
-        let footer = UIStackView(arrangedSubviews: [redeploy, settingsButton, UIView(), attribution])
+        redeploy.titleLabel?.font = .monospacedSystemFont(ofSize: 11, weight: .bold)
+        redeploy.backgroundColor = UIColor(hex: 0x070B10, alpha: 0.5)
+        redeploy.layer.borderWidth = 1
+        redeploy.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        redeploy.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        let footer = UIStackView(arrangedSubviews: [redeploy, UIView(), attribution])
+        footer.alignment = .center
         footer.spacing = 12
 
         // ECHO reply card

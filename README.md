@@ -102,10 +102,10 @@ additionally needs an Apple distribution certificate and provisioning profile (n
 2. Sweep the phone slowly over the floor until the reticle appears, then **tap to deploy**.
 3. **Pinch** to change the range, **twist** with two fingers if north looks off, and **tap** a building or street to set a waypoint.
 4. **⌕ GO TO** searches for a destination and starts turn-by-turn guidance. **◉ ASK ECHO** talks to the AI (long-press to type), and **◎ SCAN** sends ECHO what the camera sees.
-5. Buttons: **CENTER** follows you again and resets the twist; **CLEAR** ends navigation or removes the waypoint; **CITY/HOLO** switches render mode; **THEME** changes the colours; **3D/AR** switches mode; **⟲ RE-DEPLOY** places the map again; **⚙ SETTINGS** holds the AI provider, key, model, voice, sound and projection size.
+5. Buttons: **CENTER** follows you again and resets the twist; **CLEAR** ends navigation or removes the waypoint; **CITY/HOLO** switches render mode; **THEME** changes the colours; **3D/AR** switches mode; **⟲ RE-DEPLOY** places the map again; the **⚙** button (top right) holds the AI provider, key, model, voice, sound and projection size. On Android, **Back** closes ECHO, then ends navigation, then clears the waypoint, before exiting.
 
 ### Setting up ECHO
-Open **⚙ SETTINGS**, choose a provider, paste your API key and tap **⟳ REFRESH MODEL LIST**. Leave the model on **Auto** to always use the newest model. To use the premium neural voice, add an OpenAI key, even if ECHO itself runs on Claude or Ollama.
+Tap **⚙** (top right), choose a provider, paste your API key and tap **⟳ REFRESH MODEL LIST**. Leave the model on **Auto** to always use the newest model. To use the premium neural voice, add an OpenAI key, even if ECHO itself runs on Claude or Ollama.
 
 ## Architecture
 

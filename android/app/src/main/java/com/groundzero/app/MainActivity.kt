@@ -166,6 +166,7 @@ class MainActivity : AppCompatActivity(), RendererListener, NavController.Listen
         setupGestures()
         setupButtons()
         setupV2()
+        setupSystemBars()
 
         requestPermissionsIfNeeded()
     }
@@ -866,6 +867,53 @@ class MainActivity : AppCompatActivity(), RendererListener, NavController.Listen
         navDistance.text = if (n.distanceToNext.isNaN()) "—" else fmtDist(n.distanceToNext)
         navInstruction.text = step.instruction.uppercase(Locale.US)
         navRemaining.text = "${n.route.destinationName.uppercase(Locale.US)} · ${fmtDist(n.remaining)} · ${maxOf(1, (n.remaining / 1.4 / 60).toInt())} MIN"
+    }
+
+
+    // ---------------------------------------------------------------- system bars & back
+
+    /**
+     * Android 15 (targetSdk 35) forces edge-to-edge, so the HUD would otherwise sit under the status bar and the
+     * back/home navigation bar. Pad the overlays by the real system-bar + cutout insets.
+     */
+    private fun setupSystemBars() {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        val root = findViewById<View>(android.R.id.content)
+        val topBar = findViewById<View>(R.id.topBar)
+        val bottom = findViewById<View>(R.id.bottomPanel)
+        val topLp = topBar.layoutParams as android.view.ViewGroup.MarginLayoutParams
+        val navLp = navBanner.layoutParams as android.view.ViewGroup.MarginLayoutParams
+        val baseTop = topLp.topMargin
+        val baseNav = navLp.topMargin
+        val basePad = intArrayOf(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, bottom.paddingBottom)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            )
+            topLp.topMargin = baseTop + bars.top
+            topBar.layoutParams = topLp
+            navLp.topMargin = baseNav + bars.top
+            navBanner.layoutParams = navLp
+            bottom.setPadding(basePad[0] + bars.left, basePad[1], basePad[2] + bars.right, basePad[3] + bars.bottom)
+            hud.insetTop = bars.top
+            hud.insetBottom = bars.bottom
+            insets
+        }
+        root.requestApplyInsets()
+
+        // Back: close ECHO → end navigation → clear waypoint → leave the app.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val hasWaypoint = synchronized(scene) { scene.waypoint != null }
+                when {
+                    echoCard.visibility == View.VISIBLE -> { voice.stop(); echoCard.visibility = View.GONE }
+                    nav.active -> { nav.stop(); voice.speak("Navigation ended.", interrupt = true); updateTargetCard() }
+                    hasWaypoint -> { synchronized(scene) { scene.clearWaypoint() }; sfx.play(Sfx.SELECT, 0.5f); updateTargetCard() }
+                    else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                }
+            }
+        })
     }
 
     private fun applyThemeToUi() {

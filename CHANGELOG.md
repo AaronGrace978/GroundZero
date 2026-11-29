@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+- Android: the HUD now respects the status bar and the back/home navigation bar (Android 15 forces edge-to-edge), so the bottom buttons are no longer hidden under or crowded by the system navigation.
+- Settings moved to a large ⚙ button in the top-right corner (Android and iOS); RE-DEPLOY is now a full-size button.
+- Android back button: closes the ECHO card, then ends navigation, then clears the waypoint, before leaving the app.
+- Release workflow: `[release]` commits only publish from the default branch.
+
 ## 0.2.0
 - **Search & directions**: find places (OpenStreetMap Nominatim) and get walking routes (OSRM) on the hologram, with a turn-by-turn banner, spoken cues, auto-reroute and an offline fallback on the local street graph.
 - **ECHO navigation AI**: voice, typed or photo questions; it knows your live map context and can start navigation, zoom, recenter and switch views. Supports Anthropic Claude, OpenAI and Ollama Cloud, with a daily model updater ("Auto" = newest flagship). Keys are stored in the Android Keystore / iOS Keychain.

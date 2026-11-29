@@ -22,6 +22,9 @@ class HudView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     var showCrosshair = true; set(v) { field = v; invalidate() }
     /** Bearing to the waypoint in degrees, or NaN. */
     var targetBearing = Double.NaN; set(v) { field = v; invalidate() }
+    /** System bar insets (px) so the chrome clears the status and navigation bars. */
+    var insetTop = 0; set(v) { field = v; invalidate() }
+    var insetBottom = 0; set(v) { field = v; invalidate() }
 
     private val dp = resources.displayMetrics.density
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.6f * dp }
@@ -43,12 +46,13 @@ class HudView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
 
         // Corner brackets.
         val m = 14 * dp; val l = 26 * dp
-        bracket(c, m, m, l, 1, 1)
-        bracket(c, w - m, m, l, -1, 1)
-        bracket(c, m, h - m, l, 1, -1)
-        bracket(c, w - m, h - m, l, -1, -1)
+        val top = m + insetTop; val bottom = h - m - insetBottom
+        bracket(c, m, top, l, 1, 1)
+        bracket(c, w - m, top, l, -1, 1)
+        bracket(c, m, bottom, l, 1, -1)
+        bracket(c, w - m, bottom, l, -1, -1)
 
-        compassTape(c, w, 34 * dp)
+        compassTape(c, w, 34 * dp + insetTop)
         zoomGauge(c, 22 * dp, h * 0.34f, h * 0.30f)
 
         if (showCrosshair) {
