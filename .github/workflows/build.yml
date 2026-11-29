@@ -66,7 +66,18 @@ jobs:
             echo "GZ_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "Using release keystore"
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 not set - release APK is signed with a debug key"
+            # No secret: generate a throwaway key so the APK is still signed and installable.
+            # (Each CI run gets a new key, so installs over a previous build need an uninstall first.)
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set - signing with a generated CI key"
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/ci.jks" -alias groundzero \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass groundzero -keypass groundzero \
+              -dname "CN=GroundZero CI, O=GroundZero, C=US" >/dev/null 2>&1
+            {
+              echo "GZ_KEYSTORE_PATH=$RUNNER_TEMP/ci.jks"
+              echo "GZ_CI_STOREPASS=groundzero"
+              echo "GZ_CI_ALIAS=groundzero"
+            } >> "$GITHUB_ENV"
           fi
       - name: Test and build
         env:
@@ -76,7 +87,11 @@ jobs:
           GZ_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GZ_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ARCORE_API_KEY: ${{ secrets.ARCORE_API_KEY }}
-        run: ./gradlew --no-daemon :core:test :app:assembleRelease
+        run: |
+          export GZ_KEYSTORE_PASSWORD="${GZ_KEYSTORE_PASSWORD:-$GZ_CI_STOREPASS}"
+          export GZ_KEY_ALIAS="${GZ_KEY_ALIAS:-$GZ_CI_ALIAS}"
+          export GZ_KEY_PASSWORD="${GZ_KEY_PASSWORD:-$GZ_CI_STOREPASS}"
+          ./gradlew --no-daemon :core:test :app:assembleRelease
       - name: Collect APK
         run: |
           mkdir -p ../dist

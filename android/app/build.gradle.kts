@@ -30,21 +30,14 @@ android {
         buildConfigField("boolean", "GEOSPATIAL_ENABLED", (arcoreApiKey.isNotBlank()).toString())
     }
 
+    val releaseKeystore = prop("GZ_KEYSTORE_PATH")?.takeIf { it.isNotBlank() && file(it).exists() }
     signingConfigs {
-        create("release") {
-            val ks = prop("GZ_KEYSTORE_PATH")
-            if (ks != null && file(ks).exists()) {
-                storeFile = file(ks)
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
                 storePassword = prop("GZ_KEYSTORE_PASSWORD")
                 keyAlias = prop("GZ_KEY_ALIAS")
                 keyPassword = prop("GZ_KEY_PASSWORD")
-            } else {
-                // No release keystore configured: fall back to the debug key so the APK still installs.
-                val debug = getByName("debug")
-                storeFile = debug.storeFile
-                storePassword = debug.storePassword
-                keyAlias = debug.keyAlias
-                keyPassword = debug.keyPassword
             }
         }
     }
@@ -54,7 +47,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            // No release keystore: use the debug config (AGP creates its keystore on demand).
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
