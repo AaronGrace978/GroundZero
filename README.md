@@ -6,7 +6,11 @@ onto it: a glowing orange wireframe with Fresnel edge glow that fades out at a 1
 inspired by the diegetic ground map in *The Division*. Tap any building or street to drop a
 floating holographic pin and get an animated route there along real streets.
 
-![Hologram preview](docs/images/hologram-preview.png)
+| Hologram | City · day | City · night |
+|---|---|---|
+| ![Hologram](docs/images/hologram-preview.png) | ![City day](docs/images/city-day.png) | ![City night](docs/images/city-night.png) |
+
+*Rendered by the app's real shaders (`tools/preview`). CITY mode lights the diorama with the real sun position for your time and place; at night the windows come on.*
 
 | | Android | iOS |
 |---|---|---|
@@ -16,6 +20,16 @@ floating holographic pin and get an animated route there along real streets.
 
 Devices without AR support get a **3D preview mode** (orbit the hologram with a finger).
 Without GPS or network, the app falls back to a procedural **demo city**.
+
+## What's new in 0.2
+
+- **⌕ Go to**: search any place, address or category (OpenStreetMap Nominatim) and get **walking directions** (OSRM) drawn on the hologram, with a **turn-by-turn banner and spoken guidance**. It reroutes automatically when you go off-route, and falls back to the offline street graph when there's no network.
+- **ECHO, your navigation AI**: a calm, warm voice companion. Tap **◉ ASK ECHO** and talk (long-press to type). ECHO sees your live context (position, heading, nearby named buildings and streets, active route) and can **start navigation, zoom, recenter or switch view** for you.
+- **◎ Scan**: snap the camera view (with the hologram) and ECHO reacts to what it sees.
+- **Bring your own AI**: Anthropic Claude (official SDK on Android), OpenAI, or Ollama Cloud. The **model updater** refreshes each provider's model list daily, and "Auto" always uses the newest flagship (newest Claude Opus, newest non-mini GPT, newest Ollama model). Keys are stored encrypted (Android Keystore / iOS Keychain).
+- **Voice**: system TTS tuned calm (premium/enhanced voices preferred), or an optional **neural voice** through your OpenAI key.
+- **Sound design**: original synthesized effects (boot, ground scan, deploy, select, waypoint, route, turn chime, arrival, AI listen/think/reply, shutter) plus an ambient hologram hum that ducks under the voice.
+- **CITY render mode**: a fully rendered, sun-lit miniature city. It has facades with window grids, concrete roofs, asphalt streets, parks with trees and animated water. Lighting follows the **real-time sun**, and lit windows glow at night.
 
 ## Features
 
@@ -87,7 +101,11 @@ additionally needs an Apple distribution certificate and provisioning profile (n
 1. Grant camera and location permissions.
 2. Sweep the phone slowly over the floor until the reticle appears, then **tap to deploy**.
 3. **Pinch** to change the range, **twist** with two fingers if north looks off, and **tap** a building or street to set a waypoint.
-4. Buttons: **CENTER** follows you again and resets the twist; **CLEAR** removes the waypoint; **SIZE** sets the projection radius (0.5–1.5 m); **THEME** changes the colours; **3D/AR** switches mode; **⟲ RE-DEPLOY** places the map again.
+4. **⌕ GO TO** searches for a destination and starts turn-by-turn guidance. **◉ ASK ECHO** talks to the AI (long-press to type), and **◎ SCAN** sends ECHO what the camera sees.
+5. Buttons: **CENTER** follows you again and resets the twist; **CLEAR** ends navigation or removes the waypoint; **CITY/HOLO** switches render mode; **THEME** changes the colours; **3D/AR** switches mode; **⟲ RE-DEPLOY** places the map again; **⚙ SETTINGS** holds the AI provider, key, model, voice, sound and projection size.
+
+### Setting up ECHO
+Open **⚙ SETTINGS**, choose a provider, paste your API key and tap **⟳ REFRESH MODEL LIST**. Leave the model on **Auto** to always use the newest model. To use the premium neural voice, add an OpenAI key, even if ECHO itself runs on Claude or Ollama.
 
 ## Architecture
 
@@ -97,5 +115,7 @@ SDK list and the step-by-step plan from "camera feed" to "building block on the 
 ## Credits
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL.
+Search by [Nominatim](https://nominatim.org/) and walking routes by [OSRM](https://project-osrm.org/) / routing.openstreetmap.de (public instances; please keep usage fair).
+Sound effects are synthesized from scratch by `tools/sfx/generate.py`.
 Visual style inspired by Ubisoft's *The Division*. GroundZero is an independent project and is not
 affiliated with or endorsed by Ubisoft.

@@ -148,7 +148,37 @@ This is the path the codebase took. Each step is runnable on its own.
 10. **HUD and polish.** Compass tape, range gauge, target card, themes, demo city fallback.
 11. **iOS.** Same core in Swift, Metal port of the shaders, `.gravityAndHeading` instead of compass fusion.
 
-## 6. Roadmap
+## 6. Version 0.2 additions
+
+```
+            ┌──────────── ECHO (AI) ────────────┐
+ voice ──▶ │ SpeechRecognizer / SFSpeech        │
+ photo ──▶ │ GL/Metal frame grab ─▶ JPEG        │
+           │ context = position, heading, route,│      Anthropic (Java SDK / REST)
+           │   nearby named buildings, streets  │ ───▶ OpenAI (chat completions)
+           │ system prompt + JSON reply contract│      Ollama Cloud (/api/chat)
+           │ {"say": …, "action": navigate|…}   │
+           └───────┬─────────────────┬──────────┘
+                   │ say             │ action
+                   ▼                 ▼
+         TTS (system / neural)   NavController ─▶ Nominatim ─▶ OSRM foot ─▶ Navigator
+                                         ▲                 (offline: A* + TurnGenerator)
+                     GPS fixes ──────────┘   cues ─▶ voice + SFX + banner; off-route ─▶ reroute
+```
+
+* **Provider-neutral protocol** (`core/ai/Assistant.kt`, `GroundZeroCore/Assistant.swift`): one system prompt and a
+  strict one-JSON-object reply (`say` + optional `action`). Works with any chat model; non-JSON replies are spoken as-is.
+* **Model updater** (`ModelCatalog`): lists models from each provider (`GET /v1/models`, `GET /api/tags`), caches them
+  for a day, and resolves "Auto" to the newest flagship. Anthropic falls back to `claude-opus-5-5` when no list exists.
+* **Anthropic specifics**: Android uses the official `anthropic-java` SDK; iOS uses the documented REST shape. Requests
+  use `output_config.effort = low` for snappy spoken replies, and opt into server-side refusal fallbacks
+  (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) on models that support them.
+* **CITY mode** (`CITY_FS` / `city_fragment`): the same meshes rendered opaque and depth-tested. Lighting is the sun
+  vector from `Sun.position(lat, lon, now)` plus hemisphere ambient. Facade windows are procedural in mesh-local metres,
+  and the disc edge is dithered (4×4 Bayer) so it dissolves like the hologram.
+* **Audio**: `tools/sfx/generate.py` synthesizes every effect (additive/FM tones, filtered noise, simple reverb).
+
+## 7. Roadmap
 
 * **Google Photorealistic 3D Tiles** provider (3D Tiles traversal + Draco glTF + edge extraction) for
   cities where OSM heights are sparse (needs a Map Tiles API key).
