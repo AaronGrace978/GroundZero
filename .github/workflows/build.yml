@@ -1,0 +1,166 @@
+name: Build & Release
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub Release from this run"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.v.outputs.name }}
+      code: ${{ steps.v.outputs.code }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          HEAD_MSG: ${{ github.event.head_commit.message }}
+          DISPATCH_RELEASE: ${{ github.event.inputs.release }}
+        run: |
+          base=$(tr -d '[:space:]' < VERSION)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then name="${GITHUB_REF#refs/tags/v}"; else name="$base"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_OUTPUT"
+          release=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then release=true; fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$DISPATCH_RELEASE" == "true" ]]; then release=true; fi
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$HEAD_MSG" == *"[release]"* ]]; then release=true; fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Version $name (code $((GITHUB_RUN_NUMBER + 100))), release=$release"
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode release keystore (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "GZ_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Using release keystore"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set - release APK is signed with a debug key"
+          fi
+      - name: Test and build
+        env:
+          GZ_VERSION_NAME: ${{ needs.version.outputs.name }}
+          GZ_VERSION_CODE: ${{ needs.version.outputs.code }}
+          GZ_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GZ_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GZ_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ARCORE_API_KEY: ${{ secrets.ARCORE_API_KEY }}
+        run: ./gradlew --no-daemon :core:test :app:assembleRelease
+      - name: Collect APK
+        run: |
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk "../dist/GroundZero-${{ needs.version.outputs.name }}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+  ios:
+    needs: version
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core unit tests (Swift package)
+        working-directory: ios/GroundZeroCore
+        run: swift test
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build (device, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project GroundZero.xcodeproj -scheme GroundZero \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION=${{ needs.version.outputs.name }} \
+            CURRENT_PROJECT_VERSION=${{ needs.version.outputs.code }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee xcodebuild.log | grep -E "error:|warning: unused|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/GroundZero.app
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload ../dist
+          cp -R build/Build/Products/Release-iphoneos/GroundZero.app Payload/
+          zip -qry "../dist/GroundZero-${{ needs.version.outputs.name }}-ios-unsigned.ipa" Payload
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ios/xcodebuild.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+
+  release:
+    needs: [version, android, ios]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release notes
+        run: |
+          cat > notes.md <<'NOTES'
+          ## GroundZero ${{ needs.version.outputs.name }}
+
+          Holographic AR ground map of your real surroundings (OpenStreetMap data), projected onto the floor.
+
+          ### Downloads
+          - **Android** (`*-android.apk`): sideload on an ARCore-supported phone (Android 7.0+). Devices without ARCore get the 3D preview mode.
+          - **iOS** (`*-ios-unsigned.ipa`): unsigned build. Install with a re-signing sideloader (AltStore / Sideloadly) or your own Apple developer certificate; App Store / TestFlight distribution needs Apple signing secrets (see README).
+
+          ### Controls
+          Point at the floor → tap to deploy · tap buildings/streets to drop a waypoint and route · pinch to zoom · two-finger twist to trim heading.
+
+          Map data © OpenStreetMap contributors (ODbL).
+          NOTES
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: GroundZero v${{ needs.version.outputs.name }}
+          body_path: notes.md
+          prerelease: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && !startsWith(github.ref, 'refs/tags/') }}
+          files: dist/*
+          fail_on_unmatched_files: true

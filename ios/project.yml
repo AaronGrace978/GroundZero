@@ -1,0 +1,48 @@
+name: GroundZero
+options:
+  bundleIdPrefix: com.groundzero
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  GroundZeroCore:
+    path: GroundZeroCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  GroundZero:
+    type: application
+    platform: iOS
+    sources:
+      - path: GroundZero
+    dependencies:
+      - package: GroundZeroCore
+    scheme:
+      testTargets: []
+    info:
+      path: GroundZero/Info.plist
+      properties:
+        CFBundleDisplayName: GroundZero
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiredDeviceCapabilities: [metal]
+        NSCameraUsageDescription: GroundZero projects a holographic map of your surroundings onto the floor using the camera.
+        NSLocationWhenInUseUsageDescription: GroundZero uses your location to load the buildings and streets around you.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.groundzero.app
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_BITCODE: NO

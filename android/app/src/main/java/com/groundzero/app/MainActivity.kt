@@ -397,7 +397,7 @@ class MainActivity : AppCompatActivity(), RendererListener {
                     var d = a - lastAngle
                     if (d > Math.PI) d -= (2 * Math.PI).toFloat()
                     if (d < -Math.PI) d += (2 * Math.PI).toFloat()
-                    renderer.manualTwist += d
+                    renderer.manualTwist -= d // clockwise twist on screen = clockwise map rotation
                 }
                 lastAngle = a
             } else {

@@ -1,0 +1,65 @@
+{
+  "": {
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/master.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/DemoCity.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/DemoCity.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/DemoCity.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/DemoCity~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/DemoCity.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/Geo.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Geo.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Geo.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Geo~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Geo.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/MapModel.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapModel.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapModel.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapModel~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapModel.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/MapRepository.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapRepository.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapRepository.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapRepository~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapRepository.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/MapScene.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapScene.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapScene.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapScene~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MapScene.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/MeshBuilder.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MeshBuilder.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MeshBuilder.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MeshBuilder~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/MeshBuilder.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/Osm.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Osm.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Osm.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Osm~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Osm.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/Picker.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Picker.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Picker.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Picker~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Picker.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/RoadGraph.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/RoadGraph.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/RoadGraph.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/RoadGraph~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/RoadGraph.swiftdeps"
+  },
+  "/home/user/GroundZero/ios/GroundZeroCore/Sources/GroundZeroCore/Triangulator.swift": {
+    "dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Triangulator.d",
+    "object": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Triangulator.swift.o",
+    "swiftmodule": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Triangulator~partial.swiftmodule",
+    "swift-dependencies": "/home/user/GroundZero/ios/GroundZeroCore/.build/x86_64-unknown-linux-gnu/debug/GroundZeroCore.build/Triangulator.swiftdeps"
+  }
+}
