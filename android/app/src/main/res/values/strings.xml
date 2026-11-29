@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">GroundZero</string>
+    <string name="osm_attribution">© OpenStreetMap contributors</string>
+</resources>

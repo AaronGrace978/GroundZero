@@ -1,0 +1,32 @@
+<resources>
+    <style name="Theme.GroundZero" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/gz_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">@color/gz_orange</item>
+        <item name="colorAccent">@color/gz_cyan</item>
+    </style>
+
+    <style name="GzText">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@color/gz_orange</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:shadowColor">#CCFF8C1A</item>
+        <item name="android:shadowRadius">6</item>
+    </style>
+
+    <style name="GzButton" parent="GzText">
+        <item name="android:background">@drawable/hud_button</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:layout_marginStart">3dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
+    </style>
+</resources>

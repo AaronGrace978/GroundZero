@@ -1,0 +1,7 @@
+.DS_Store
+node_modules/
+# iOS
+ios/build/
+ios/*.xcodeproj/
+xcuserdata/
+DerivedData/

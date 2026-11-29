@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Ground ring -->
+    <path android:strokeColor="#FF8C1A" android:strokeWidth="2.5" android:fillColor="#00000000"
+        android:pathData="M54,30 A24,24 0 1,1 53.99,30 Z" />
+    <path android:strokeColor="#66FF8C1A" android:strokeWidth="1.5" android:fillColor="#00000000"
+        android:pathData="M54,40 A14,14 0 1,1 53.99,40 Z" />
+    <!-- Isometric tower -->
+    <path android:fillColor="#33FF8C1A" android:strokeColor="#FF8C1A" android:strokeWidth="2"
+        android:strokeLineJoin="round"
+        android:pathData="M46,60 L46,38 L54,34 L62,38 L62,60 L54,64 Z" />
+    <path android:strokeColor="#FF8C1A" android:strokeWidth="1.5"
+        android:pathData="M46,38 L54,42 L62,38 M54,42 L54,64" />
+    <!-- Waypoint -->
+    <path android:fillColor="#36E2FF" android:pathData="M74,30 L78,36 L74,42 L70,36 Z" />
+    <path android:strokeColor="#9936E2FF" android:strokeWidth="1.2" android:pathData="M74,42 L74,58" />
+</vector>

@@ -1,0 +1,8 @@
+<resources>
+    <color name="gz_orange">#FF8C1A</color>
+    <color name="gz_orange_dim">#99FF8C1A</color>
+    <color name="gz_cyan">#36E2FF</color>
+    <color name="gz_bg">#05080C</color>
+    <color name="gz_panel">#B3070B10</color>
+    <color name="gz_text">#FFE9D6</color>
+</resources>
