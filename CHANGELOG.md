@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.2.0
+- **Search & directions**: find places (OpenStreetMap Nominatim) and get walking routes (OSRM) on the hologram, with a turn-by-turn banner, spoken cues, auto-reroute and an offline fallback on the local street graph.
+- **ECHO navigation AI**: voice, typed or photo questions; it knows your live map context and can start navigation, zoom, recenter and switch views. Supports Anthropic Claude, OpenAI and Ollama Cloud, with a daily model updater ("Auto" = newest flagship). Keys are stored in the Android Keystore / iOS Keychain.
+- **Voice**: calm system TTS (premium/enhanced voices preferred) or an optional OpenAI neural voice.
+- **Sound design**: synthesized effects for every interaction, plus an ambient hum that ducks under speech.
+- **CITY render mode**: an opaque, sun-lit miniature city with window grids, night lights, roads, parks with trees and animated water, lit by the real sun position.
+- Settings screen: provider, key, model picker, voice/sound toggles, projection radius.
+
+## 0.1.0
+- First release: ARCore/ARKit ground-plane hologram of OpenStreetMap buildings and roads, wireframe/Fresnel/radial-fade shaders, tap-to-waypoint with A* street routing, compass and VPS heading, Division-style HUD, 3D preview mode, demo city.
