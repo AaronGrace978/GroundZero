@@ -13,7 +13,8 @@ import java.util.Locale
 
 /** Builds Overpass QL for everything the hologram needs within a radius. */
 object OverpassQuery {
-    val ENDPOINTS = listOf(
+    /** Overpass servers tried in order. Replace with your own instance(s) for commercial builds. */
+    @Volatile var ENDPOINTS = listOf(
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",

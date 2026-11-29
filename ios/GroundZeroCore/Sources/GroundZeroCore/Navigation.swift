@@ -9,8 +9,12 @@ public struct Place: Sendable, Equatable {
 
 /// OpenStreetMap Nominatim geocoder.
 public enum Geocoder {
+    /// Nominatim-compatible search server. Override for commercial builds (paid or self-hosted).
+    public static var baseURL = "https://nominatim.openstreetmap.org"
+
     public static func searchURL(_ query: String, near: LatLon?, limit: Int = 8) -> URL {
-        var c = URLComponents(string: "https://nominatim.openstreetmap.org/search")!
+        let base = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
+        var c = URLComponents(string: base + "/search")!
         var items = [URLQueryItem(name: "format", value: "jsonv2"), URLQueryItem(name: "addressdetails", value: "0"),
                      URLQueryItem(name: "limit", value: "\(limit)"), URLQueryItem(name: "q", value: query.trimmingCharacters(in: .whitespaces))]
         if let n = near {
@@ -58,9 +62,13 @@ public struct NavRoute: Sendable {
 }
 
 public enum OsrmDirections {
+    /// OSRM-compatible walking router (path up to /route/v1/<profile>). Override for commercial builds.
+    public static var baseURL = "https://routing.openstreetmap.de/routed-foot/route/v1/driving"
+
     public static func url(from: LatLon, to: LatLon) -> URL {
-        URL(string: String(format: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
-                           from.lon, from.lat, to.lon, to.lat))!
+        let base = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
+        return URL(string: base + String(format: "/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
+                                         from.lon, from.lat, to.lon, to.lat))!
     }
 
     public static func parse(_ data: Data, destinationName: String) -> NavRoute? {

@@ -1,7 +1,8 @@
 import Foundation
 
 public enum OverpassQuery {
-    public static let endpoints = [
+    /// Overpass servers tried in order. Replace with your own instance(s) for commercial builds.
+    public static var endpoints = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",

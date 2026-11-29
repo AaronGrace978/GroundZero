@@ -74,7 +74,7 @@ final class SettingsViewController: UIViewController {
             row("Sound effects", sfxSwitch),
             row("Ambient hologram hum", humSwitch),
             label("PROJECTION RADIUS", 11), sizeControl,
-            footnote(),
+            footnote(), privacyButton(),
             UIStackView(arrangedSubviews: [cancel, save]),
         ])
         stack.axis = .vertical
@@ -116,6 +116,17 @@ final class SettingsViewController: UIViewController {
         let r = UIStackView(arrangedSubviews: [l, sw])
         r.alignment = .center
         return r
+    }
+
+    private func privacyButton() -> UIButton {
+        let b = UIButton(type: .system)
+        b.setTitle("PRIVACY POLICY ›", for: .normal)
+        b.titleLabel?.font = .monospacedSystemFont(ofSize: 12, weight: .bold)
+        b.contentHorizontalAlignment = .leading
+        b.addAction(UIAction { _ in
+            if let url = URL(string: "https://github.com/AaronGrace978/GroundZero/blob/main/PRIVACY.md") { UIApplication.shared.open(url) }
+        }, for: .touchUpInside)
+        return b
     }
 
     private func footnote() -> UILabel {

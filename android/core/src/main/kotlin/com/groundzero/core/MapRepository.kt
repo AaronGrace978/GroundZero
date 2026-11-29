@@ -12,8 +12,9 @@ import java.util.Locale
 class MapRepository(
     private val cacheDir: File?,
     private val userAgent: String = "GroundZero-AR/1.0",
-    private val endpoints: List<String> = OverpassQuery.ENDPOINTS,
+    private val endpointsOverride: List<String>? = null,
 ) {
+    private val endpoints get() = endpointsOverride ?: OverpassQuery.ENDPOINTS
     class FetchException(msg: String, cause: Throwable? = null) : Exception(msg, cause)
 
     fun load(center: LatLon, radius: Int, allowCache: Boolean = true): MapData {

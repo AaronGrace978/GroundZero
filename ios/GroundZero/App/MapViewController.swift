@@ -48,7 +48,7 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
     private var loading = false
     private var demoMode = false
     private var displayLink: CADisplayLink?
-    private var theme: HoloTheme = HoloTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .shd
+    private var theme: HoloTheme = HoloTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .ember
 
     // v0.2: sound, voice, ECHO, navigation, CITY mode
     private let settings = AppSettings()
@@ -738,6 +738,9 @@ extension MapViewController: UIGestureRecognizerDelegate {
 
 extension MapViewController {
     fileprivate func setupV2() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        GeoServices.configure(nominatim: info["GZNominatimURL"] as? String, osrm: info["GZOsrmURL"] as? String,
+                              overpass: info["GZOverpassURLs"] as? String)
         GeoServices.setUserAgent("GroundZero-AR/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iOS)")
         cityMode = settings.cityMode
         viewButton.setTitle(cityMode ? "HOLO" : "CITY", for: .normal)

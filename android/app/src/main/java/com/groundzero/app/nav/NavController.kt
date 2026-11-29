@@ -36,6 +36,7 @@ class NavController(
     val active get() = navigator != null
 
     suspend fun search(query: String, near: LatLon?): List<Place> = withContext(Dispatchers.IO) {
+        Geocoder.throttle()
         val r = Http.get(Geocoder.searchUrl(query, near))
         if (r.code != 200) throw IllegalStateException("Search failed (${r.code})")
         Geocoder.rankByDistance(Geocoder.parse(r.body), near)

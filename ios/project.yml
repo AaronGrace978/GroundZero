@@ -10,7 +10,11 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.1"
+    MARKETING_VERSION: "0.3.0"
+    # Optional map-server overrides for commercial builds (empty = public OpenStreetMap services).
+    GZ_NOMINATIM_URL: ""
+    GZ_OSRM_URL: ""
+    GZ_OVERPASS_URLS: ""
     CURRENT_PROJECT_VERSION: "1"
 targets:
   GroundZero:
@@ -40,6 +44,9 @@ targets:
         NSMicrophoneUsageDescription: Talk to ECHO, GroundZero's navigation AI, with your voice.
         NSSpeechRecognitionUsageDescription: Your spoken questions are transcribed so ECHO can answer them.
         ITSAppUsesNonExemptEncryption: false
+        GZNominatimURL: $(GZ_NOMINATIM_URL)
+        GZOsrmURL: $(GZ_OSRM_URL)
+        GZOverpassURLs: $(GZ_OVERPASS_URLS)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.groundzero.app

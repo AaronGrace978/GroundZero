@@ -28,6 +28,10 @@ android {
         versionName = appVersionName
         manifestPlaceholders["arcoreApiKey"] = arcoreApiKey
         buildConfigField("boolean", "GEOSPATIAL_ENABLED", (arcoreApiKey.isNotBlank()).toString())
+        // Optional map-server overrides for commercial builds (empty = public OpenStreetMap services).
+        buildConfigField("String", "NOMINATIM_URL", "\"${prop("GZ_NOMINATIM_URL") ?: ""}\"")
+        buildConfigField("String", "OSRM_URL", "\"${prop("GZ_OSRM_URL") ?: ""}\"")
+        buildConfigField("String", "OVERPASS_URLS", "\"${prop("GZ_OVERPASS_URLS") ?: ""}\"")
     }
 
     val releaseKeystore = prop("GZ_KEYSTORE_PATH")?.takeIf { it.isNotBlank() && file(it).exists() }

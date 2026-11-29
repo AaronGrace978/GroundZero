@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+- Original theme names: **Ember**, **Glacier**, **Crimson**; removed third-party game trademarks from the app and docs.
+- Map servers are swappable at build time (search, routing, map data) so commercial builds can use a paid or self-hosted provider; see "Commercial builds" in the README.
+- Respects the public Nominatim usage policy (at most one search per second).
+- Privacy policy (`PRIVACY.md`), linked from Settings on both platforms.
+
 ## 0.2.1
 - Android: the HUD now respects the status bar and the back/home navigation bar (Android 15 forces edge-to-edge), so the bottom buttons are no longer hidden under or crowded by the system navigation.
 - Settings moved to a large ⚙ button in the top-right corner (Android and iOS); RE-DEPLOY is now a full-size button.

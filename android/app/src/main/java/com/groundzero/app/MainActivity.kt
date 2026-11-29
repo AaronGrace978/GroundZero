@@ -76,6 +76,10 @@ import kotlin.math.atan2
 
 class MainActivity : AppCompatActivity(), RendererListener, NavController.Listener {
 
+    companion object {
+        const val PRIVACY_URL = "https://github.com/AaronGrace978/GroundZero/blob/main/PRIVACY.md"
+    }
+
     private val scene = MapScene()
     private lateinit var surface: GLSurfaceView
     private lateinit var renderer: HoloRenderer
@@ -155,7 +159,7 @@ class MainActivity : AppCompatActivity(), RendererListener, NavController.Listen
         wantAr = prefs.getBoolean("wantAr", true)
 
         renderer = HoloRenderer(scene, { compass.current() }, this)
-        renderer.theme = runCatching { HoloTheme.valueOf(prefs.getString("theme", "SHD")!!) }.getOrDefault(HoloTheme.SHD)
+        renderer.theme = runCatching { HoloTheme.valueOf(prefs.getString("theme", "EMBER")!!) }.getOrDefault(HoloTheme.EMBER)
         applyThemeToUi()
 
         surface.preserveEGLContextOnPause = true
@@ -528,6 +532,11 @@ class MainActivity : AppCompatActivity(), RendererListener, NavController.Listen
         echo = Echo(settings)
         nav = NavController(lifecycleScope, scene, this)
         Http.userAgent = "GroundZero-AR/${BuildConfig.VERSION_NAME} (Android)"
+        if (BuildConfig.NOMINATIM_URL.isNotBlank()) com.groundzero.core.Geocoder.baseUrl = BuildConfig.NOMINATIM_URL
+        if (BuildConfig.OSRM_URL.isNotBlank()) com.groundzero.core.OsrmDirections.baseUrl = BuildConfig.OSRM_URL
+        if (BuildConfig.OVERPASS_URLS.isNotBlank()) {
+            com.groundzero.core.OverpassQuery.ENDPOINTS = BuildConfig.OVERPASS_URLS.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
         navBanner = findViewById(R.id.navBanner)
         navArrow = findViewById(R.id.navArrow)
         navDistance = findViewById(R.id.navDistance)
@@ -784,6 +793,14 @@ class MainActivity : AppCompatActivity(), RendererListener, NavController.Listen
         }
         root.addView(sizeGroup)
 
+        root.addView(TextView(ctx).apply {
+            text = "PRIVACY POLICY ›"
+            setPadding(0, 24, 0, 0)
+            setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL))) }
+            }
+        })
         root.addView(TextView(ctx).apply {
             text = "Keys are only sent to the provider you choose. Map data © OpenStreetMap contributors; search by Nominatim; walking routes by OSRM."
             textSize = 10f; alpha = 0.7f; setPadding(0, 24, 0, 0)

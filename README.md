@@ -3,7 +3,7 @@
 **A holographic AR ground map of your real surroundings.** Point your phone at the floor and
 GroundZero projects a miniature, world-locked 3D map of the streets and buildings around you
 onto it: a glowing orange wireframe with Fresnel edge glow that fades out at a 1.5 m radius,
-inspired by the diegetic ground map in *The Division*. Tap any building or street to drop a
+in the style of a tactical video-game ground map. Tap any building or street to drop a
 floating holographic pin and get an animated route there along real streets.
 
 | Hologram | City · day | City · night |
@@ -39,7 +39,7 @@ Without GPS or network, the app falls back to a procedural **demo city**.
 - Hologram shader: anti-aliased glowing feature edges, Fresnel rim, radial clip and fade, scanlines, flicker, scan pulse, radar sweep and compass bezel
 - Tap to select a building (it highlights cyan) or a street; A\* walking route with flowing chevrons; distance, bearing and ETA readout
 - Pinch to zoom (40 m–1.2 km map radius, loads more data as needed); two-finger twist to trim the heading
-- Division-style HUD: compass tape with target marker, range gauge, corner brackets, three colour themes (SHD orange, ISAC cyan, Rogue red)
+- Tactical HUD: compass tape with target marker, range gauge, corner brackets, three colour themes (Ember, Glacier, Crimson)
 
 ## Download
 
@@ -107,6 +107,21 @@ additionally needs an Apple distribution certificate and provisioning profile (n
 ### Setting up ECHO
 Tap **⚙** (top right), choose a provider, paste your API key and tap **⟳ REFRESH MODEL LIST**. Leave the model on **Auto** to always use the newest model. To use the premium neural voice, add an OpenAI key, even if ECHO itself runs on Claude or Ollama.
 
+## Commercial builds
+
+The default build uses free public services whose usage policies don't allow heavy commercial traffic:
+OpenStreetMap Overpass (map data), Nominatim (search) and routing.openstreetmap.de (walking routes).
+Before selling the app, point it at a paid or self-hosted provider. Nothing else needs to change.
+
+| Setting | Android (gradle property / env) | iOS (build setting) |
+|---|---|---|
+| Search (Nominatim-compatible) | `GZ_NOMINATIM_URL` | `GZ_NOMINATIM_URL` |
+| Walking routes (OSRM-compatible, up to `/route/v1/<profile>`) | `GZ_OSRM_URL` | `GZ_OSRM_URL` |
+| Map data (Overpass, comma-separated) | `GZ_OVERPASS_URLS` | `GZ_OVERPASS_URLS` |
+
+Also needed for the stores: a privacy policy (see [`PRIVACY.md`](PRIVACY.md)), a stable Android release keystore
+(`ANDROID_KEYSTORE_*` secrets) and Apple signing.
+
 ## Architecture
 
 See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the system design, coordinate frames,
@@ -117,5 +132,4 @@ SDK list and the step-by-step plan from "camera feed" to "building block on the 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL.
 Search by [Nominatim](https://nominatim.org/) and walking routes by [OSRM](https://project-osrm.org/) / routing.openstreetmap.de (public instances; please keep usage fair).
 Sound effects are synthesized from scratch by `tools/sfx/generate.py`.
-Visual style inspired by Ubisoft's *The Division*. GroundZero is an independent project and is not
-affiliated with or endorsed by Ubisoft.
+GroundZero is an independent project with original artwork, sounds and code.

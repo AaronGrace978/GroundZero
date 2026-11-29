@@ -64,7 +64,7 @@ class HoloRenderer(
 
     @Volatile var session: Session? = null
     @Volatile var arMode = true
-    @Volatile var theme = HoloTheme.SHD
+    @Volatile var theme = HoloTheme.EMBER
     /** CITY = opaque sun-lit diorama; false = classic hologram. */
     @Volatile var cityMode = false
     /** Sun direction in the map frame (X east, Y up, Z south) and daylight 0..1, set from [Sun]. */

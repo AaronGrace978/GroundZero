@@ -45,8 +45,8 @@ struct DiscUniforms {
 
 /// Hologram palettes (same as Android).
 enum HoloTheme: String, CaseIterable {
-    case shd, isac, rogue
-    var label: String { ["SHD ORANGE", "ISAC CYAN", "ROGUE"][index] }
+    case ember, glacier, crimson
+    var label: String { ["EMBER", "GLACIER", "CRIMSON"][index] }
     var primary: SIMD3<Float> { [SIMD3<Float>(1, 0.5, 0.1), SIMD3<Float>(0.2, 0.8, 1), SIMD3<Float>(1, 0.16, 0.12)][index] }
     var accent: SIMD3<Float> { [SIMD3<Float>(0.2, 0.85, 1), SIMD3<Float>(1, 0.55, 0.12), SIMD3<Float>(1, 0.92, 0.85)][index] }
     var ui: UIColorPair {
@@ -105,7 +105,7 @@ final class HoloRenderer {
     private let buildings = GpuMesh(), roads = GpuMesh(), areas = GpuMesh(), path = GpuMesh()
     private let pin = GpuMesh(), marker = GpuMesh()
     private let start = CACurrentMediaTime()
-    var theme: HoloTheme = .shd
+    var theme: HoloTheme = .ember
     private(set) var lastError: String?
 
     init?(device: MTLDevice?) {

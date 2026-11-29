@@ -23,9 +23,25 @@ data class Place(val name: String, val displayName: String, val location: LatLon
 object Geocoder {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** Nominatim-compatible search server. Override for commercial builds (paid or self-hosted). */
+    @Volatile var baseUrl = "https://nominatim.openstreetmap.org"
+
+    private var lastRequest = 0L
+
+    /**
+     * The public Nominatim policy allows at most one request per second; call this before each request
+     * (it sleeps the calling background thread if needed).
+     */
+    @Synchronized fun throttle() {
+        if (!baseUrl.contains("nominatim.openstreetmap.org")) return
+        val wait = lastRequest + 1100 - System.currentTimeMillis()
+        if (wait > 0) Thread.sleep(wait)
+        lastRequest = System.currentTimeMillis()
+    }
+
     fun searchUrl(query: String, near: LatLon?, limit: Int = 8): String {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val sb = StringBuilder("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=0&limit=$limit&q=$q")
+        val sb = StringBuilder("${baseUrl.trimEnd('/')}/search?format=jsonv2&addressdetails=0&limit=$limit&q=$q")
         if (near != null) {
             // Bias (not restrict) towards ~25 km around the player.
             val d = 0.25
@@ -77,10 +93,13 @@ data class NavRoute(
 object OsrmDirections {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** OSRM-compatible walking router (path up to /route/v1/<profile>). Override for commercial builds. */
+    @Volatile var baseUrl = "https://routing.openstreetmap.de/routed-foot/route/v1/driving"
+
     fun url(from: LatLon, to: LatLon): String = String.format(
         Locale.US,
-        "https://routing.openstreetmap.de/routed-foot/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
-        from.lon, from.lat, to.lon, to.lat,
+        "%s/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
+        baseUrl.trimEnd('/'), from.lon, from.lat, to.lon, to.lat,
     )
 
     fun parse(text: String, destinationName: String): NavRoute? {

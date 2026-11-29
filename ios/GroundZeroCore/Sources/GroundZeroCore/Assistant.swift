@@ -350,7 +350,15 @@ public struct OllamaBackend: ChatBackend {
 }
 
 public enum GeoServices {
+    private static var lastSearch = Date.distantPast
+
     public static func search(_ query: String, near: LatLon?) async throws -> [Place] {
+        // Public Nominatim allows at most one request per second.
+        if Geocoder.baseURL.contains("nominatim.openstreetmap.org") {
+            let wait = 1.1 - Date().timeIntervalSince(lastSearch)
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            lastSearch = Date()
+        }
         let r = try await HTTP.send(Geocoder.searchURL(query, near: near), timeout: 20)
         guard r.0 == 200 else { throw AiError("Search failed (\(r.0))") }
         return Geocoder.rankByDistance(Geocoder.parse(r.1), from: near)
@@ -362,4 +370,13 @@ public enum GeoServices {
     }
 
     public static func setUserAgent(_ ua: String) { HTTP.userAgent = ua }
+
+    /// Applies optional server overrides (empty strings keep the public OpenStreetMap services).
+    public static func configure(nominatim: String?, osrm: String?, overpass: String?) {
+        if let n = nominatim, !n.isEmpty { Geocoder.baseURL = n }
+        if let o = osrm, !o.isEmpty { OsrmDirections.baseURL = o }
+        if let p = overpass, !p.isEmpty {
+            OverpassQuery.endpoints = p.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+    }
 }
