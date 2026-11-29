@@ -14,6 +14,9 @@ public final class MapScene: @unchecked Sendable {
     public private(set) var roadMesh = HoloMesh.empty
     public private(set) var areaMesh = HoloMesh.empty
     public private(set) var pathMesh = HoloMesh.empty
+    public private(set) var treeMesh = HoloMesh.empty
+    /// Turn-by-turn route from the directions service (survives data reloads).
+    public private(set) var navRoute: NavRoute?
     public private(set) var geometryVersion = 0
     public private(set) var pathVersion = 0
     private var graph: RoadGraph?
@@ -44,6 +47,7 @@ public final class MapScene: @unchecked Sendable {
         let r = MeshBuilder.roads(d.roads)
         let a = MeshBuilder.areas(d.areas)
         let g = RoadGraph(roads: d.roads)
+        let t = MeshBuilder.trees(d.areas)
         locked {
             if let old = data?.projection {
                 let np = d.projection
@@ -53,7 +57,7 @@ public final class MapScene: @unchecked Sendable {
                 waypoint = waypoint.map { np.toLocal(old.toLatLon($0)) }
             }
             data = d
-            buildingMesh = b; roadMesh = r; areaMesh = a; graph = g
+            buildingMesh = b; roadMesh = r; areaMesh = a; treeMesh = t; graph = g
             if let sel = selectedBuilding { selectedBuilding = d.buildings.first { $0.id == sel.id } }
             geometryVersion += 1
             if waypoint != nil { recomputeRoute() }
@@ -79,7 +83,7 @@ public final class MapScene: @unchecked Sendable {
             let k = 1 - pow(0.02, dt)
             player = player + (target - player) * k
             if follow { center = center + (player - center) * k }
-            if waypoint != nil, let r = route, player.distance(to: r.points[0]) > 8 { recomputeRoute() }
+            if navRoute == nil, waypoint != nil, let r = route, player.distance(to: r.points[0]) > 8 { recomputeRoute() }
             if route != nil && pathScale > 0 && (scale / pathScale > 1.15 || pathScale / scale > 1.15) { rebuildPathMesh() }
         }
     }
@@ -119,11 +123,30 @@ public final class MapScene: @unchecked Sendable {
     }
 
     public func setWaypoint(_ p: Vec2, label: String) {
-        locked { waypoint = p; waypointLabel = label; recomputeRoute() }
+        locked { navRoute = nil; waypoint = p; waypointLabel = label; recomputeRoute() }
+    }
+
+    public func setNavRoute(_ r: NavRoute) {
+        locked {
+            guard let d = data, let last = r.points.last else { return }
+            navRoute = r
+            waypoint = d.projection.toLocal(last)
+            waypointLabel = r.destinationName
+            selectedBuilding = nil
+            recomputeRoute()
+        }
+    }
+
+    public func localNavRoute() -> NavRoute? {
+        locked {
+            guard let d = data, let r = route else { return nil }
+            return TurnGenerator.fromLocal(r, projection: d.projection, roads: d.roads, destinationName: waypointLabel ?? "your destination")
+        }
     }
 
     public func clearWaypoint() {
         locked {
+            navRoute = nil
             waypoint = nil; waypointLabel = nil; route = nil; selectedBuilding = nil
             pathMesh = .empty; pathVersion += 1
         }
@@ -132,6 +155,11 @@ public final class MapScene: @unchecked Sendable {
     public func recomputeRoute() {
         locked {
             guard let wp = waypoint else { return }
+            if let nr = navRoute, let d = data {
+                route = Route(points: nr.points.map(d.projection.toLocal), onStreets: true)
+                rebuildPathMesh()
+                return
+            }
             route = graph?.route(from: player, to: wp) ?? .straight(player, wp)
             rebuildPathMesh()
         }

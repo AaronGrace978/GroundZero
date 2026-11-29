@@ -12,10 +12,11 @@ struct FrameUniforms {
     var anchor: SIMD4<Float>
     var color: SIMD4<Float>
     var accent: SIMD4<Float>
+    var sunDir: SIMD4<Float> = SIMD4(0.3, 0.8, -0.5, 0)
     var radius: Float
     var time: Float
     var intensity: Float
-    var pad: Float = 0
+    var daylight: Float = 1
 }
 
 struct DrawUniforms {
@@ -84,6 +85,11 @@ struct HoloFrameInput {
     var yaw: Float
     /// Reticle position while placing.
     var reticle: SIMD3<Float>?
+    /// CITY mode: opaque sun-lit diorama instead of the hologram.
+    var city: Bool = false
+    /// Sun direction in the map frame (X east, Y up, Z south) and daylight 0..1.
+    var sunDirMap: SIMD3<Float> = SIMD3(0.3, 0.8, 0.5)
+    var daylight: Float = 1
 }
 
 /// Draws the hologram with a custom Metal pass inside SceneKit's render loop.
@@ -92,6 +98,9 @@ final class HoloRenderer {
     private var holoPipeline: MTLRenderPipelineState?
     private var pathPipeline: MTLRenderPipelineState?
     private var discPipeline: MTLRenderPipelineState?
+    private var cityPipeline: MTLRenderPipelineState?
+    private var discAlphaPipeline: MTLRenderPipelineState?
+    private let trees = GpuMesh()
     private var pipelineFormat: MTLPixelFormat = .invalid
     private let buildings = GpuMesh(), roads = GpuMesh(), areas = GpuMesh(), path = GpuMesh()
     private let pin = GpuMesh(), marker = GpuMesh()
@@ -121,17 +130,18 @@ final class HoloRenderer {
         }
         vd.layouts[0].stride = HoloMesh.stride * 4
 
-        func make(_ vs: String, _ fs: String, vertexDescriptor: MTLVertexDescriptor?) -> MTLRenderPipelineState? {
+        func make(_ vs: String, _ fs: String, vertexDescriptor: MTLVertexDescriptor?, blend: Int = 1) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: vs)
             d.fragmentFunction = lib.makeFunction(name: fs)
             d.vertexDescriptor = vertexDescriptor
             d.colorAttachments[0].pixelFormat = fmt
-            d.colorAttachments[0].isBlendingEnabled = true
+            // blend: 0 = opaque, 1 = additive, 2 = alpha
+            d.colorAttachments[0].isBlendingEnabled = blend != 0
             d.colorAttachments[0].rgbBlendOperation = .add
             d.colorAttachments[0].alphaBlendOperation = .add
-            d.colorAttachments[0].sourceRGBBlendFactor = .one
-            d.colorAttachments[0].destinationRGBBlendFactor = .one
+            d.colorAttachments[0].sourceRGBBlendFactor = blend == 2 ? .sourceAlpha : .one
+            d.colorAttachments[0].destinationRGBBlendFactor = blend == 2 ? .oneMinusSourceAlpha : .one
             d.colorAttachments[0].sourceAlphaBlendFactor = .zero
             d.colorAttachments[0].destinationAlphaBlendFactor = .one
             d.depthAttachmentPixelFormat = renderer.depthPixelFormat
@@ -144,14 +154,20 @@ final class HoloRenderer {
         holoPipeline = make("holo_vertex", "holo_fragment", vertexDescriptor: vd)
         pathPipeline = make("holo_vertex", "path_fragment", vertexDescriptor: vd)
         discPipeline = make("disc_vertex", "disc_fragment", vertexDescriptor: nil)
+        cityPipeline = make("holo_vertex", "city_fragment", vertexDescriptor: vd, blend: 0)
+        discAlphaPipeline = make("disc_vertex", "disc_fragment", vertexDescriptor: nil, blend: 2)
     }
 
-    private lazy var noDepth: MTLDepthStencilState? = {
+    private lazy var noDepth: MTLDepthStencilState? = depthState(.always, write: false)
+    private lazy var depthWrite: MTLDepthStencilState? = depthState(.lessEqual, write: true)
+    private lazy var depthRead: MTLDepthStencilState? = depthState(.lessEqual, write: false)
+
+    private func depthState(_ f: MTLCompareFunction, write: Bool) -> MTLDepthStencilState? {
         let d = MTLDepthStencilDescriptor()
-        d.depthCompareFunction = .always
-        d.isDepthWriteEnabled = false
+        d.depthCompareFunction = f
+        d.isDepthWriteEnabled = write
         return device.makeDepthStencilState(descriptor: d)
-    }()
+    }
 
     func draw(renderer: SCNSceneRenderer, scene: MapScene, input: HoloFrameInput) {
         guard let enc = renderer.currentRenderCommandEncoder else { return }
@@ -189,6 +205,7 @@ final class HoloRenderer {
             roads.sync(scene.roadMesh, version: scene.geometryVersion, device: device)
             areas.sync(scene.areaMesh, version: scene.geometryVersion, device: device)
             path.sync(scene.pathMesh, version: scene.pathVersion, device: device)
+            trees.sync(scene.treeMesh, version: scene.geometryVersion, device: device)
             return (scene.scale, scene.heightExaggeration, scene.center, scene.player, scene.playerHeading,
                     scene.waypoint, scene.selectedFeatureId(), scene.route?.lengthMeters ?? 0)
         }
@@ -199,10 +216,15 @@ final class HoloRenderer {
         let mapModel = base * scaling(Float(sc), Float(sc * ex), Float(sc)) * translation(SIMD3(Float(-cen.x), 0, Float(cen.y)))
 
         // 1. Disc
+        let city = input.city && cityPipeline != nil && discAlphaPipeline != nil
+        let sd = input.sunDirMap
+        let c = cos(input.yaw), sn = sin(input.yaw)
+        frame.sunDir = SIMD4(c * sd.x + sn * sd.z, sd.y, -sn * sd.x + c * sd.z, 0)
+        frame.daylight = input.daylight
         var disc = DiscUniforms(model: base, center: SIMD2(Float(cen.x), Float(cen.y)), discRadius: radius,
-                                scale: Float(sc), grid: gridSpacing(sc), mode: 0)
+                                scale: Float(sc), grid: gridSpacing(sc), mode: city ? 2 : 0)
         frame.intensity = 0.85
-        enc.setRenderPipelineState(discPipeline)
+        enc.setRenderPipelineState(city ? discAlphaPipeline! : discPipeline)
         enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         enc.setVertexBytes(&disc, length: MemoryLayout<DiscUniforms>.stride, index: 2)
@@ -211,9 +233,6 @@ final class HoloRenderer {
 
         // 2. Map layers
         frame.intensity = 1
-        enc.setRenderPipelineState(holoPipeline)
-        enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
-        enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         func drawMesh(_ m: GpuMesh, _ u: DrawUniforms) {
             guard let buf = m.buffer, m.vertexCount > 0 else { return }
             var u = u
@@ -225,9 +244,26 @@ final class HoloRenderer {
         let layer = { (l: Int32, fill: Float) in
             DrawUniforms(model: mapModel, normalMat: normalMat, layer: l, selected: selected, fill: fill, clip: 1, scale: Float(sc), total: Float(total))
         }
-        drawMesh(areas, layer(2, 0.10))
-        drawMesh(roads, layer(1, 0.10))
-        drawMesh(buildings, layer(0, 0.08))
+        if city, let cityPipeline {
+            enc.setRenderPipelineState(cityPipeline)
+            enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+            enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+            drawMesh(areas, layer(2, 0))
+            drawMesh(roads, layer(1, 0))
+            if let depthWrite { enc.setDepthStencilState(depthWrite) }
+            drawMesh(buildings, layer(0, 0))
+            drawMesh(trees, layer(4, 0))
+            // Route blends on top but hides behind buildings.
+            if let depthRead { enc.setDepthStencilState(depthRead) }
+            enc.setRenderPipelineState(holoPipeline)
+        } else {
+            enc.setRenderPipelineState(holoPipeline)
+            enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+            enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+            drawMesh(areas, layer(2, 0.10))
+            drawMesh(roads, layer(1, 0.10))
+            drawMesh(buildings, layer(0, 0.08))
+        }
 
         // 3. Route
         if path.vertexCount > 0 {
@@ -236,7 +272,11 @@ final class HoloRenderer {
             enc.setRenderPipelineState(holoPipeline)
         }
 
-        // 4. Pin + player marker
+        // 4. Pin + player marker (always visible)
+        if let noDepth { enc.setDepthStencilState(noDepth) }
+        enc.setRenderPipelineState(holoPipeline)
+        enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+        enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         let k = radius / 1.5
         if let wp {
             let off = floorOffset(wp, cen, sc, radius * 0.93)

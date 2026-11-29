@@ -17,10 +17,11 @@ struct Frame {
     float4 anchor;      // xyz
     float4 color;       // rgb
     float4 accent;      // rgb
+    float4 sunDir;      // xyz, world space (CITY mode)
     float radius;
     float time;
     float intensity;
-    float pad;
+    float daylight;     // 0 night .. 1 day (CITY mode)
 };
 
 struct Draw {
@@ -42,6 +43,7 @@ struct VOut {
     float3 nrm;
     float3 bary;
     float2 attr;
+    float3 local;
 };
 
 vertex VOut holo_vertex(HoloVertex in [[stage_in]],
@@ -53,6 +55,7 @@ vertex VOut holo_vertex(HoloVertex in [[stage_in]],
     o.nrm = normalize((d.normalMat * float4(in.nrm, 0.0)).xyz);
     o.bary = in.bary;
     o.attr = in.attr;
+    o.local = in.pos;
     o.position = f.viewProj * w;
     return o;
 }
@@ -140,6 +143,94 @@ fragment float4 path_fragment(VOut in [[stage_in]],
     return float4(rgb, 1.0);
 }
 
+
+// ---------------------------------------------------------------- CITY mode (opaque, sun-lit)
+
+static float hash12(float2 p) {
+    float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+static float bayer4(float2 p) {
+    const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+    int2 i = int2(fmod(p, 4.0));
+    return (m[i.x + i.y * 4] + 0.5) / 16.0;
+}
+
+// d.layer: 0 buildings, 1 roads, 2 areas, 4 trees
+fragment float4 city_fragment(VOut in [[stage_in]],
+                              constant Frame& f [[buffer(1)]],
+                              constant Draw& d [[buffer(2)]]) {
+    float r = radialOf(in.world, f);
+    if (r > 1.0) discard_fragment();
+    float fade = radialFade(r);
+    if (fade < bayer4(in.position.xy)) discard_fragment();
+
+    float3 N = normalize(in.nrm);
+    float day = f.daylight;
+    float3 sunDir = normalize(f.sunDir.xyz);
+    float3 sunCol = mix(float3(1.0, 0.55, 0.32), float3(1.0, 0.96, 0.90), smoothstep(0.0, 0.7, day));
+    float3 amb = mix(float3(0.05, 0.07, 0.14), float3(0.42, 0.48, 0.58), day);
+    float ndl = max(dot(N, sunDir), 0.0) * smoothstep(-0.05, 0.08, sunDir.y);
+    float hemi = 0.55 + 0.45 * N.y;
+    float3 base = float3(0.6);
+    float3 emis = float3(0.0);
+    float spec = 0.0;
+
+    if (d.layer == 0) {
+        float fid = in.attr.x;
+        base = mix(float3(0.70, 0.66, 0.60), float3(0.55, 0.60, 0.66), hash12(float2(fid, 7.0)));
+        if (abs(N.y) < 0.5) {
+            float2 t2 = normalize(float2(-N.z, N.x));
+            float u = dot(in.local.xz, t2);
+            float v = in.local.y;
+            float2 cell = float2(u / 3.0, v / 3.3);
+            float2 fr = fract(cell);
+            float2 id = floor(cell);
+            float win = step(0.2, fr.x) * step(fr.x, 0.8) * step(0.22, fr.y) * step(fr.y, 0.78) * step(3.0, v);
+            float3 glass = mix(float3(0.10, 0.13, 0.18), float3(0.35, 0.45, 0.58), day);
+            base = mix(base, glass, win * 0.9);
+            float lit = step(0.52, hash12(id + float2(fid * 1.7, fid)));
+            emis += float3(1.0, 0.78, 0.46) * win * lit * (1.0 - day) * 1.3;
+            spec = win * day * 0.25;
+            base *= mix(0.55, 1.0, smoothstep(0.0, 4.0, v));
+        } else {
+            base = float3(0.40, 0.41, 0.43) + 0.05 * hash12(floor(in.local.xz * 0.5));
+        }
+        if (abs(fid - d.selected) < 0.5) {
+            base = mix(base, f.accent.rgb, 0.45);
+            emis += f.accent.rgb * 0.35;
+        }
+    } else if (d.layer == 1) {
+        float mb = min(in.bary.x, min(in.bary.y, in.bary.z));
+        float edge = 1.0 - smoothstep(0.0, 1.0, mb / max(fwidth(mb), 1e-5));
+        base = mix(float3(0.12, 0.13, 0.15), float3(0.20, 0.21, 0.23), in.attr.y);
+        base += float3(0.75, 0.72, 0.6) * edge * 0.5;
+        emis += float3(1.0, 0.72, 0.38) * 0.10 * (1.0 - day) * in.attr.y;
+        N = float3(0.0, 1.0, 0.0);
+    } else if (d.layer == 2) {
+        if (in.attr.y < 0.5) {
+            float wave = sin(in.world.x * 140.0 + f.time * 1.3) * sin(in.world.z * 120.0 - f.time * 1.1);
+            base = float3(0.07, 0.22, 0.38) + 0.04 * wave;
+            spec = 0.5 * day;
+        } else {
+            base = float3(0.20, 0.40, 0.17) * (0.85 + 0.3 * hash12(floor(in.world.xz * 400.0)));
+        }
+    } else {
+        float n = hash12(floor(in.world.xz * 900.0));
+        base = in.attr.y < 0.5 ? float3(0.32, 0.22, 0.14) : float3(0.14, 0.36, 0.14) * (0.8 + 0.4 * n);
+    }
+
+    float3 V = normalize(f.camPos.xyz - in.world);
+    float3 H = normalize(V + sunDir);
+    float s = pow(max(dot(N, H), 0.0), 40.0) * spec * ndl;
+    float3 col = base * (amb * hemi + sunCol * ndl * 0.95) + emis + sunCol * s;
+    col += f.color.rgb * smoothstep(0.88, 1.0, r) * 0.8;
+    col += f.color.rgb * pulse(r, f.time) * 0.25;
+    return float4(col, 1.0);
+}
+
 // ---------------------------------------------------------------- ground disc / reticle
 
 struct DiscDraw {
@@ -148,7 +239,7 @@ struct DiscDraw {
     float discRadius;
     float scale;
     float grid;
-    int mode;         // 0 map, 1 reticle
+    int mode;         // 0 map, 1 reticle, 2 city ground
     float pad0;
     float pad1;
 };
@@ -194,6 +285,16 @@ fragment float4 disc_fragment(DiscOut in [[stage_in]],
         return float4(col * (ring + ticks * 0.8 + centerDot) * f.intensity, 1.0);
     }
 
+    if (d.mode == 2) {
+        float2 mp = in.local / d.scale + d.center;
+        float2 gg = mp / d.grid;
+        float2 gf2 = abs(fract(gg - 0.5) - 0.5) / max(fwidth(gg), float2(1e-5));
+        float grid2 = 1.0 - min(min(gf2.x, gf2.y), 1.0);
+        float bez = lineAA(r - 0.985, 2.5) + lineAA(r - 0.955, 1.0) * 0.5;
+        float3 ground = float3(0.23, 0.24, 0.22) * (0.35 + 0.65 * f.daylight) + float3(0.03) * grid2;
+        float edge = 1.0 - smoothstep(0.9, 1.0, r);
+        return float4(ground + col * bez, max(edge * 0.94, clamp(bez, 0.0, 1.0)));
+    }
     float2 mapPos = in.local / d.scale + d.center;
     float2 g = mapPos / d.grid;
     float2 gf = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), float2(1e-5));

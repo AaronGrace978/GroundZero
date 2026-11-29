@@ -50,6 +50,27 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
     private var displayLink: CADisplayLink?
     private var theme: HoloTheme = HoloTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .shd
 
+    // v0.2: sound, voice, ECHO, navigation, CITY mode
+    private let settings = AppSettings()
+    private lazy var echo = EchoService(settings: settings)
+    private let sfx = SoundFx()
+    private let voice = VoiceOut()
+    private let speech = SpeechInput()
+    private var navigator: Navigator?
+    private var destination: Place?
+    private var lastReroute = Date.distantPast
+    private var cityMode = false
+    private var sunDirMap = SIMD3<Float>(0.3, 0.8, 0.5)
+    private var daylight: Float = 1
+    private var lastSunUpdate = Date.distantPast
+    private var wasAnchored = false
+    private var wasReticle = false
+    private var echoBusy = false
+    private let navBanner = UIView(), navArrow = UILabel(), navDistance = UILabel(), navInstruction = UILabel(), navRemaining = UILabel()
+    private let echoCard = UIView(), echoLabel = UILabel(), echoText = UILabel()
+    private let viewButton = UIButton(type: .system), echoButton = UIButton(type: .system)
+    private var echoHideWork: DispatchWorkItem?
+
     override var prefersStatusBarHidden: Bool { true }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
 
@@ -69,6 +90,7 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         location.onFix = { [weak self] l in self?.onLocation(l) }
         location.onAuthorizationDenied = { [weak self] in self?.startDemo("LOCATION DENIED — DEMO GRID") }
         location.start()
+        setupV2()
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
             guard let self, self.scene.data == nil, !self.loading else { return }
             self.startDemo("NO GPS FIX — DEMO GRID")
@@ -112,6 +134,8 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         }
         v.scene = SCNScene()
         v.antialiasingMode = .none
+        // Our Metal pass uses a standard (not reversed) depth range.
+        v.usesReverseZ = false
         v.delegate = self
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         v.isPlaying = true
@@ -205,7 +229,11 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         scene.tick(dt)
 
         let yaw = twist
-        let input = HoloFrameInput(viewProj: viewProj, camPos: camPos, anchor: anchor, yaw: yaw, reticle: reticle)
+        stateLock.lock()
+        let city = cityMode, sun = sunDirMap, day = daylight
+        stateLock.unlock()
+        let input = HoloFrameInput(viewProj: viewProj, camPos: camPos, anchor: anchor, yaw: yaw, reticle: reticle,
+                                   city: city, sunDirMap: sun, daylight: day)
         holo.theme = theme
         holo.draw(renderer: renderer, scene: scene, input: input)
 
@@ -253,6 +281,12 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         else if arMode, !anchored { text = reticle == nil ? "SCAN THE GROUND" : "TAP TO DEPLOY MAP" }
         hintLabel.text = text.map { "  \($0)  " }
         hintLabel.isHidden = text == nil
+        if arMode, !anchored, reticle != nil, !wasReticle { sfx.play(.scan, volume: 0.6) }
+        wasReticle = reticle != nil
+        if anchored && !wasAnchored { sfx.startHum() }
+        wasAnchored = anchored
+        if Date().timeIntervalSince(lastSunUpdate) > 30 { updateSun() }
+        updateNavBanner()
         updateTargetCard()
     }
 
@@ -264,6 +298,7 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         coordsLabel.text = String(format: "%.5f\n%.5f\n±%.0fm", ll.lat, ll.lon, l.horizontalAccuracy)
         guard let d = scene.data else { loadData(ll); return }
         scene.updatePlayerLocation(ll, accuracy: l.horizontalAccuracy)
+        navUpdate(ll)
         if LocalProjection.distance(d.origin, ll) > d.radiusMeters * 0.45 || scene.needsMoreData { loadData(ll) }
     }
 
@@ -338,6 +373,7 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
             a.session.add(anchor: anchor)
             stateLock.lock(); anchorWorld = r; arAnchor = anchor; stateLock.unlock()
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            sfx.play(.deploy)
             return
         }
         guard let ray = screenRay(pt) else { return }
@@ -347,6 +383,13 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         }
         if let result {
             scene.select(result)
+            stopNavigationSilently()
+            if case .building = result { sfx.play(.select) } else { sfx.play(.waypoint) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { self.sfx.play(.route, volume: 0.5) }
+            let (r, label) = scene.locked { (scene.route, scene.waypointLabel) }
+            if let r, let label {
+                voice.speak("\(label). \(Navigator.formatDistance(r.lengthMeters)), about \(max(1, Int(r.walkMinutes))) minutes on foot.", interrupt: true)
+            }
             UISelectionFeedbackGenerator().selectionChanged()
         }
         updateTargetCard()
@@ -437,9 +480,9 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         top.alignment = .top
 
         let actions: [(String, Selector)] = [("CENTER", #selector(recenter)), ("CLEAR", #selector(clearWaypoint)),
-                                             ("SIZE", #selector(cycleSize)), ("THEME", #selector(cycleTheme))]
+                                             ("CITY", #selector(toggleCity)), ("THEME", #selector(cycleTheme))]
         for (t, s) in actions {
-            let b = UIButton(type: .system)
+            let b = t == "CITY" ? viewButton : UIButton(type: .system)
             b.setTitle(t, for: .normal)
             b.addTarget(self, action: s, for: .touchUpInside)
             buttons.append(b)
@@ -456,14 +499,93 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
         let row = UIStackView(arrangedSubviews: buttons)
         row.distribution = .fillEqually; row.spacing = 6
 
+        echoButton.setTitle("◉ ASK ECHO", for: .normal)
+        echoButton.addTarget(self, action: #selector(echoTapped), for: .touchUpInside)
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(echoLongPress(_:)))
+        echoButton.addGestureRecognizer(longPress)
+        let scanButton = UIButton(type: .system)
+        scanButton.setTitle("◎ SCAN", for: .normal)
+        scanButton.addTarget(self, action: #selector(scanTapped), for: .touchUpInside)
+        let goButton = UIButton(type: .system)
+        goButton.setTitle("⌕ GO TO", for: .normal)
+        goButton.addTarget(self, action: #selector(searchTapped), for: .touchUpInside)
+        let row2Buttons = [echoButton, scanButton, goButton]
+        for b in row2Buttons {
+            b.titleLabel?.font = .monospacedSystemFont(ofSize: 11, weight: .bold)
+            b.backgroundColor = UIColor(hex: 0x070B10, alpha: 0.5)
+            b.layer.borderWidth = 1
+            b.heightAnchor.constraint(equalToConstant: 38).isActive = true
+            buttons.append(b)
+        }
+        let row2 = UIStackView(arrangedSubviews: row2Buttons)
+        row2.distribution = .fillProportionally; row2.spacing = 6
+
         let redeploy = UIButton(type: .system)
         redeploy.setTitle("⟲ RE-DEPLOY", for: .normal)
         redeploy.titleLabel?.font = .monospacedSystemFont(ofSize: 10, weight: .bold)
         redeploy.addTarget(self, action: #selector(redeployMap), for: .touchUpInside)
         buttons.append(redeploy)
-        let footer = UIStackView(arrangedSubviews: [redeploy, UIView(), attribution])
+        let settingsButton = UIButton(type: .system)
+        settingsButton.setTitle("⚙ SETTINGS", for: .normal)
+        settingsButton.titleLabel?.font = .monospacedSystemFont(ofSize: 10, weight: .bold)
+        settingsButton.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
+        buttons.append(settingsButton)
+        let footer = UIStackView(arrangedSubviews: [redeploy, settingsButton, UIView(), attribution])
+        footer.spacing = 12
 
-        let bottom = UIStackView(arrangedSubviews: [targetCard, row, footer])
+        // ECHO reply card
+        echoCard.backgroundColor = UIColor(hex: 0x070B10, alpha: 0.6)
+        echoCard.layer.borderWidth = 1
+        echoCard.isHidden = true
+        styled(echoLabel, size: 10); echoLabel.text = "ECHO ›"
+        styled(echoText, size: 13, weight: .medium)
+        let echoStack = UIStackView(arrangedSubviews: [echoLabel, echoText])
+        echoStack.axis = .vertical; echoStack.spacing = 4
+        echoStack.translatesAutoresizingMaskIntoConstraints = false
+        echoCard.addSubview(echoStack)
+        NSLayoutConstraint.activate([
+            echoStack.topAnchor.constraint(equalTo: echoCard.topAnchor, constant: 10),
+            echoStack.bottomAnchor.constraint(equalTo: echoCard.bottomAnchor, constant: -10),
+            echoStack.leadingAnchor.constraint(equalTo: echoCard.leadingAnchor, constant: 10),
+            echoStack.trailingAnchor.constraint(equalTo: echoCard.trailingAnchor, constant: -10),
+        ])
+        echoCard.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(dismissEcho)))
+
+        // Turn-by-turn banner
+        navBanner.backgroundColor = UIColor(hex: 0x070B10, alpha: 0.7)
+        navBanner.layer.borderWidth = 1
+        navBanner.isHidden = true
+        styled(navArrow, size: 34); navArrow.textAlignment = .center
+        styled(navDistance, size: 18)
+        styled(navInstruction, size: 12, weight: .medium)
+        styled(navRemaining, size: 10, weight: .regular); navRemaining.alpha = 0.75
+        let navStop = UIButton(type: .system)
+        navStop.setTitle("✕", for: .normal)
+        navStop.titleLabel?.font = .systemFont(ofSize: 20, weight: .bold)
+        navStop.addTarget(self, action: #selector(stopNavigationTapped), for: .touchUpInside)
+        buttons.append(navStop)
+        let navText = UIStackView(arrangedSubviews: [navDistance, navInstruction, navRemaining])
+        navText.axis = .vertical
+        let navStack = UIStackView(arrangedSubviews: [navArrow, navText, navStop])
+        navStack.spacing = 10; navStack.alignment = .center
+        navArrow.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        navStack.translatesAutoresizingMaskIntoConstraints = false
+        navBanner.addSubview(navStack)
+        NSLayoutConstraint.activate([
+            navStack.topAnchor.constraint(equalTo: navBanner.topAnchor, constant: 10),
+            navStack.bottomAnchor.constraint(equalTo: navBanner.bottomAnchor, constant: -10),
+            navStack.leadingAnchor.constraint(equalTo: navBanner.leadingAnchor, constant: 10),
+            navStack.trailingAnchor.constraint(equalTo: navBanner.trailingAnchor, constant: -10),
+        ])
+        navBanner.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(navBanner)
+        NSLayoutConstraint.activate([
+            navBanner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 150),
+            navBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            navBanner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+        ])
+
+        let bottom = UIStackView(arrangedSubviews: [echoCard, targetCard, row, row2, footer])
         bottom.axis = .vertical; bottom.spacing = 10
 
         for v in [top, hintLabel, bottom] as [UIView] {
@@ -491,6 +613,11 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
     private func applyTheme() {
         let p = UIColor(hex: theme.ui.primary), a = UIColor(hex: theme.ui.accent)
         hud.primary = p; hud.accent = a
+        for l in [echoLabel, echoText, navArrow, navDistance, navInstruction, navRemaining] {
+            l.textColor = p; l.layer.shadowColor = p.cgColor
+        }
+        echoCard.layer.borderColor = p.withAlphaComponent(0.4).cgColor
+        navBanner.layer.borderColor = p.withAlphaComponent(0.5).cgColor
         for l in [titleLabel, statusLabel, coordsLabel, hintLabel, targetDetail, attribution] {
             l.textColor = p; l.layer.shadowColor = p.cgColor
         }
@@ -536,8 +663,11 @@ final class MapViewController: UIViewController, ARSCNViewDelegate, ARSessionDel
     }
 
     @objc private func clearWaypoint() {
+        navigator = nil; destination = nil
         scene.clearWaypoint()
+        sfx.play(.select, volume: 0.5)
         updateTargetCard()
+        updateNavBanner()
     }
 
     @objc private func cycleSize() {
@@ -589,5 +719,308 @@ extension MapViewController: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         (g is UIPinchGestureRecognizer || g is UIRotationGestureRecognizer) &&
             (other is UIPinchGestureRecognizer || other is UIRotationGestureRecognizer)
+    }
+}
+
+// MARK: - v0.2: ECHO assistant, voice, sound, navigation, CITY mode
+
+extension MapViewController {
+    fileprivate func setupV2() {
+        GeoServices.setUserAgent("GroundZero-AR/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iOS)")
+        cityMode = settings.cityMode
+        viewButton.setTitle(cityMode ? "HOLO" : "CITY", for: .normal)
+        voice.onSpeaking = { [weak self] speaking in DispatchQueue.main.async { self?.sfx.duck(speaking) } }
+        applyVoiceSettings()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.sfx.play(.boot, volume: 0.7) }
+        // Model updater: refresh the provider's model list in the background (daily).
+        Task { _ = try? await echo.refreshModels() }
+    }
+
+    fileprivate func applyVoiceSettings() {
+        voice.enabled = settings.voiceEnabled
+        voice.premium = echo.premiumSpeech()
+        sfx.enabled = settings.soundsEnabled
+        sfx.humEnabled = settings.humEnabled
+    }
+
+    fileprivate func updateSun() {
+        lastSunUpdate = Date()
+        let ll: LatLon? = scene.locked { scene.data.map { $0.projection.toLatLon(scene.player) } }
+        guard let ll else { return }
+        let sun = Sun.position(at: ll, date: Date())
+        stateLock.lock()
+        sunDirMap = sun.direction
+        daylight = Float(sun.daylight)
+        stateLock.unlock()
+    }
+
+    @objc fileprivate func toggleCity() {
+        stateLock.lock(); cityMode.toggle(); let c = cityMode; stateLock.unlock()
+        settings.cityMode = c
+        viewButton.setTitle(c ? "HOLO" : "CITY", for: .normal)
+        sfx.play(.select, volume: 0.6)
+        updateSun()
+        toast(c ? "CITY RENDER · LIVE SUNLIGHT" : "HOLOGRAM")
+    }
+
+    fileprivate func playerLatLon() -> LatLon? {
+        scene.locked { scene.data.map { $0.projection.toLatLon(scene.player) } }
+    }
+
+    // MARK: ECHO
+
+    fileprivate func requireEcho() -> Bool {
+        if echo.isConfigured { return true }
+        sfx.play(.error)
+        showEcho("I need an AI provider key before I can talk. Open ⚙ SETTINGS and add an Anthropic, OpenAI or Ollama Cloud key.")
+        voice.speak("I need an AI provider key before I can talk. Open settings to add one.", interrupt: true)
+        return false
+    }
+
+    fileprivate func setEchoBusy(_ busy: Bool, title: String? = nil) {
+        echoBusy = busy
+        echoButton.setTitle(title ?? (busy ? "◌ THINKING" : "◉ ASK ECHO"), for: .normal)
+    }
+
+    fileprivate func showEcho(_ text: String, hold: TimeInterval = 14) {
+        echoHideWork?.cancel()
+        echoText.text = text
+        echoCard.isHidden = false
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.echoBusy else { return }
+            self.echoCard.isHidden = true
+        }
+        echoHideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold, execute: work)
+    }
+
+    @objc fileprivate func dismissEcho() {
+        voice.stop()
+        echoCard.isHidden = true
+    }
+
+    /// Tap: start listening; tap again: send. (Long-press: type instead.)
+    @objc fileprivate func echoTapped() {
+        if speech.listening { speech.stop(); return }
+        guard !echoBusy, requireEcho() else { return }
+        speech.requestAuthorization { [weak self] ok in
+            guard let self else { return }
+            guard ok else { self.typedQuery(); return }
+            self.voice.stop()
+            self.sfx.play(.listen)
+            self.setEchoBusy(false, title: "● LISTENING · TAP TO SEND")
+            self.showEcho("Listening…", hold: 30)
+            self.speech.start(onPartial: { [weak self] t in self?.echoText.text = "“\(t)”" },
+                              onResult: { [weak self] text in
+                                  guard let self else { return }
+                                  self.setEchoBusy(false)
+                                  if let text { self.askEcho(text) } else { self.echoCard.isHidden = true }
+                              })
+        }
+    }
+
+    @objc fileprivate func echoLongPress(_ g: UILongPressGestureRecognizer) {
+        if g.state == .began { typedQuery() }
+    }
+
+    fileprivate func typedQuery() {
+        guard requireEcho() else { return }
+        let a = UIAlertController(title: "ASK ECHO", message: nil, preferredStyle: .alert)
+        a.addTextField { $0.placeholder = "Ask ECHO anything…" }
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        a.addAction(UIAlertAction(title: "Send", style: .default) { [weak self] _ in
+            if let t = a.textFields?.first?.text, !t.isEmpty { self?.askEcho(t) }
+        })
+        present(a, animated: true)
+    }
+
+    @objc fileprivate func scanTapped() {
+        guard !echoBusy, requireEcho() else { return }
+        sfx.play(.shutter)
+        let image = sceneView.snapshot()
+        let maxSide: CGFloat = 1024
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.82) else { return }
+        askEcho("I just took this photo through the camera. What am I looking at? React briefly, and connect it to the map if you can.",
+                image: jpeg.base64EncodedString())
+    }
+
+    fileprivate func askEcho(_ text: String, image: String? = nil) {
+        setEchoBusy(true)
+        sfx.play(.thinking, volume: 0.4)
+        showEcho(image != nil ? "Analyzing image…" : "“\(text)”", hold: 60)
+        let context = EchoService.buildContext(scene: scene, navigator: navigator)
+        Task { @MainActor in
+            do {
+                let reply = try await echo.ask(text, context: context, imageJpegBase64: image)
+                setEchoBusy(false)
+                sfx.play(.reply, volume: 0.6)
+                if !reply.say.isEmpty {
+                    showEcho(reply.say)
+                    voice.speak(reply.say, interrupt: true)
+                }
+                if let a = reply.action { runAction(a) }
+            } catch {
+                setEchoBusy(false)
+                sfx.play(.error)
+                showEcho("Uplink problem: \(error.localizedDescription)")
+                voice.speak("I'm having trouble reaching my servers.", interrupt: true)
+            }
+        }
+    }
+
+    fileprivate func runAction(_ a: AssistantAction) {
+        switch a {
+        case .navigate(let q):
+            guard let here = playerLatLon() else { return }
+            Task { @MainActor in
+                do {
+                    let places = try await GeoServices.search(q, near: here)
+                    guard let best = places.first else { navError("I couldn't find \(q) nearby."); return }
+                    startNavigation(to: best, from: here)
+                } catch { navError("I couldn't reach the search service.") }
+            }
+        case .stopNavigation: clearWaypoint()
+        case .zoom(let zoomIn): scene.zoom(by: zoomIn ? 1.6 : 1 / 1.6)
+        case .recenter: recenter()
+        case .renderMode(let city): if city != cityMode { toggleCity() }
+        }
+    }
+
+    // MARK: Search & navigation
+
+    @objc fileprivate func searchTapped() {
+        guard let here = playerLatLon() else { toast("WAITING FOR POSITION"); return }
+        let a = UIAlertController(title: "SEARCH DESTINATION", message: nil, preferredStyle: .alert)
+        a.addTextField { $0.placeholder = "Place, address or category (e.g. coffee)" }
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        a.addAction(UIAlertAction(title: "Search", style: .default) { [weak self] _ in
+            guard let self, let q = a.textFields?.first?.text?.trimmingCharacters(in: .whitespaces), !q.isEmpty else { return }
+            self.statusLabel.text = "SEARCHING · \(q.uppercased())"
+            Task { @MainActor in
+                do {
+                    let places = try await GeoServices.search(q, near: here)
+                    guard !places.isEmpty else { self.sfx.play(.error); self.toast("NO RESULTS"); return }
+                    let sheet = UIAlertController(title: "SELECT DESTINATION", message: nil, preferredStyle: .actionSheet)
+                    for p in places {
+                        let d = LocalProjection.distance(here, p.location)
+                        sheet.addAction(UIAlertAction(title: "\(p.name) · \(self.fmtDistance(d))", style: .default) { _ in
+                            self.sfx.play(.waypoint)
+                            self.startNavigation(to: p, from: here)
+                        })
+                    }
+                    sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                    sheet.popoverPresentationController?.sourceView = self.view
+                    self.present(sheet, animated: true)
+                } catch {
+                    self.sfx.play(.error); self.toast("SEARCH UNAVAILABLE")
+                }
+            }
+        })
+        present(a, animated: true)
+    }
+
+    fileprivate func fmtDistance(_ m: Double) -> String {
+        m >= 1000 ? String(format: "%.2fKM", m / 1000) : String(format: "%.0fM", m)
+    }
+
+    fileprivate func startNavigation(to place: Place, from: LatLon, rerouted: Bool = false) {
+        Task { @MainActor in
+            var route = await GeoServices.walkingRoute(from: from, to: place)
+            if route == nil, let d = scene.data {
+                // Offline: route on the loaded street graph and synthesize the turns.
+                scene.setWaypoint(d.projection.toLocal(place.location), label: place.name)
+                route = scene.localNavRoute()
+                route?.destinationName = place.name
+            }
+            guard let r = route else { navError("I couldn't find a walking route to \(place.name)."); return }
+            scene.setNavRoute(r)
+            let nav = Navigator(route: r)
+            navigator = nav
+            destination = place
+            sfx.play(.route)
+            updateTargetCard()
+            updateNavBanner()
+            if rerouted {
+                voice.speak("New route. \(r.steps.count > 1 ? r.steps[1].instruction : "")", interrupt: true)
+            } else {
+                for e in nav.start() { handleNav(e) }
+            }
+        }
+    }
+
+    fileprivate func navUpdate(_ pos: LatLon) {
+        guard let nav = navigator else { return }
+        for e in nav.update(pos) {
+            if e == .offRoute {
+                if let dest = destination, Date().timeIntervalSince(lastReroute) > 15 {
+                    lastReroute = Date()
+                    voice.speak("Recalculating.", interrupt: true)
+                    startNavigation(to: dest, from: pos, rerouted: true)
+                }
+                continue
+            }
+            handleNav(e)
+            if case .arrived = e { navigator = nil }
+        }
+        updateNavBanner()
+    }
+
+    fileprivate func handleNav(_ e: NavEvent) {
+        switch e {
+        case .announce(let text, let urgent):
+            if urgent { sfx.play(.turn, volume: 0.7) }
+            voice.speak(text, interrupt: urgent)
+        case .arrived(let text):
+            sfx.play(.arrive)
+            voice.speak(text, interrupt: true)
+            showEcho(text)
+        case .offRoute: break
+        }
+    }
+
+    fileprivate func navError(_ message: String) {
+        sfx.play(.error)
+        showEcho(message)
+        voice.speak(message, interrupt: true)
+    }
+
+    fileprivate func stopNavigationSilently() {
+        navigator = nil
+        destination = nil
+        updateNavBanner()
+    }
+
+    @objc fileprivate func stopNavigationTapped() {
+        clearWaypoint()
+        voice.speak("Navigation ended.", interrupt: true)
+    }
+
+    fileprivate func updateNavBanner() {
+        guard let n = navigator, let step = n.currentStep else { navBanner.isHidden = true; return }
+        navBanner.isHidden = false
+        navArrow.text = Instructions.arrow(step.modifier, type: step.type)
+        navDistance.text = n.distanceToNext.isNaN ? "—" : fmtDistance(n.distanceToNext)
+        navInstruction.text = step.instruction.uppercased()
+        navRemaining.text = "\(n.route.destinationName.uppercased()) · \(fmtDistance(n.remaining)) · \(max(1, Int(n.remaining / 1.4 / 60))) MIN"
+    }
+
+    // MARK: Settings
+
+    @objc fileprivate func openSettings() {
+        let vc = SettingsViewController(settings: settings, echo: echo, floorRadius: scene.floorRadius, primary: UIColor(hex: theme.ui.primary))
+        vc.onSave = { [weak self] radius in
+            guard let self else { return }
+            self.scene.locked { self.scene.floorRadius = radius }
+            self.scene.rebuildPathMesh()
+            self.applyVoiceSettings()
+            if self.wasAnchored { self.sfx.startHum() }
+            self.sfx.play(.select)
+            self.toast("SETTINGS SAVED · \(self.settings.provider.label.uppercased()) · \(self.echo.resolvedModel())")
+        }
+        vc.modalPresentationStyle = .formSheet
+        present(vc, animated: true)
     }
 }

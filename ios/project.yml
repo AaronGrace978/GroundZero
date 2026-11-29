@@ -10,7 +10,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   GroundZero:
@@ -37,6 +37,8 @@ targets:
         UIRequiredDeviceCapabilities: [metal]
         NSCameraUsageDescription: GroundZero projects a holographic map of your surroundings onto the floor using the camera.
         NSLocationWhenInUseUsageDescription: GroundZero uses your location to load the buildings and streets around you.
+        NSMicrophoneUsageDescription: Talk to ECHO, GroundZero's navigation AI, with your voice.
+        NSSpeechRecognitionUsageDescription: Your spoken questions are transcribed so ECHO can answer them.
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
